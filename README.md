@@ -1,1 +1,291 @@
-Initial commit.
+# ⚔️ Storm the Keep
+
+A gamified developer onboarding experience that teaches new team members about your repository through an RPG-style adventure.
+
+![Storm the Keep Banner](./public/assets/banner-placeholder.png)
+
+## 🎮 Overview
+
+Storm the Keep transforms the daunting task of learning a new codebase into an engaging adventure. New developers ("players") complete quests to learn about the repository while unlocking AI agent "party members" who assist them in their development journey.
+
+### The Party Members (AI Agents)
+
+| Agent | Role | Teaches |
+|-------|------|---------|
+| 📚 **The Lorekeeper** | Code understanding & Q&A | Research phase of R.P.I. |
+| 🔨 **The Blacksmith** | PR creation & testing | Implementation & code quality |
+| 😴 **The Bored Guy** | Repetitive tasks | Unit tests & scaffolding |
+| 🌟 **The Protégé** | Full feature development | Task delegation & workflows |
+| 🧙 **The Wizard** | Architecture & orchestration | Full R.P.I. with team delegation |
+
+### R.P.I. Method
+
+**Research, Plan, Implement** - The core methodology taught throughout the onboarding:
+
+1. **Research** - Understand the problem, explore the codebase, gather requirements
+2. **Plan** - Design your solution, break it into tasks, outline the approach
+3. **Implement** - Write code, create tests, ship your changes
+
+## 🚀 Quick Start
+
+```bash
+# Install dependencies
+npm install
+
+# Start development server (runs both frontend and backend)
+npm run dev
+```
+
+The app will be available at `http://localhost:3000`.
+
+## 📦 Installation as Submodule
+
+To add Storm the Keep to your repository:
+
+```bash
+# Add as a git submodule
+git submodule add https://github.com/your-org/stormTheKeep.git stormTheKeep
+
+# Initialize and update
+git submodule init
+git submodule update
+```
+
+## 🔧 Configuration
+
+Create a `stormthekeep` directory in your repository root with the following structure:
+
+```
+your-repo/
+├── stormthekeep/           # Configuration directory
+│   ├── config.json         # Main configuration
+│   └── quests/             # Quest definitions
+│       ├── lorekeeper/     # Quests for The Lorekeeper
+│       │   ├── 01-welcome.json
+│       │   └── 02-research.json
+│       ├── blacksmith/     # Quests for The Blacksmith
+│       ├── boredguy/       # Quests for The Bored Guy
+│       ├── protege/        # Quests for The Protégé
+│       └── wizard/         # Quests for The Wizard
+└── stormTheKeep/           # This app (git submodule)
+```
+
+### config.json
+
+```json
+{
+  "repo": {
+    "name": "Your Repository Name",
+    "description": "A brief description of your repository",
+    "welcomeMessage": "Welcome message shown to new developers",
+    "techStack": ["TypeScript", "React", "Node.js"],
+    "repoUrl": "https://github.com/your-org/your-repo"
+  },
+  "agents": {
+    "lorekeeper": {
+      "unlockMessage": "Custom message when Lorekeeper is unlocked"
+    }
+  },
+  "progression": {
+    "questsPerAgent": 5,
+    "allowSkip": false,
+    "showLockedQuests": true
+  },
+  "aiIntegration": {
+    "provider": "roocode"
+  }
+}
+```
+
+### Quest Definition
+
+```json
+{
+  "id": "unique-quest-id",
+  "title": "Quest Title",
+  "description": "What the player needs to do",
+  "agent": "lorekeeper",
+  "order": 1,
+  "storyText": "Narrative text displayed in the quest",
+  "objectives": [
+    {
+      "id": "obj-1",
+      "description": "First objective description",
+      "verification": {
+        "type": "file",
+        "config": {
+          "path": "src/index.ts",
+          "condition": "exists"
+        }
+      }
+    }
+  ],
+  "hints": ["Hint 1", "Hint 2"],
+  "resources": [
+    {
+      "title": "Documentation",
+      "url": "https://docs.example.com",
+      "type": "docs"
+    }
+  ],
+  "verification": {
+    "type": "manual",
+    "config": {
+      "confirmationText": "I have completed this quest"
+    }
+  },
+  "completionMessage": "Message shown when quest is complete",
+  "xpReward": 100
+}
+```
+
+## 📋 Verification Types
+
+Storm the Keep supports multiple verification methods for quest completion:
+
+### Manual
+Player self-confirms completion:
+```json
+{
+  "type": "manual",
+  "config": {
+    "confirmationText": "I have completed this task"
+  }
+}
+```
+
+### File
+Check if a file exists or contains content:
+```json
+{
+  "type": "file",
+  "config": {
+    "path": "src/components/Button.tsx",
+    "condition": "exists"
+  }
+}
+```
+
+Conditions: `exists`, `not-exists`, `contains`, `matches`
+
+### Command
+Run a terminal command and check the result:
+```json
+{
+  "type": "command",
+  "config": {
+    "command": "npm test",
+    "expectedExitCode": 0
+  }
+}
+```
+
+### Git
+Check git repository state:
+```json
+{
+  "type": "git",
+  "config": {
+    "type": "branch-exists",
+    "name": "feature/my-feature"
+  }
+}
+```
+
+Git types: `branch-exists`, `branch-current`, `has-commits`, `file-staged`, `clean-working-tree`, `remote-exists`
+
+### Environment
+Check environment setup:
+```json
+{
+  "type": "env",
+  "config": {
+    "type": "node-version",
+    "minVersion": "18.0.0"
+  }
+}
+```
+
+Env types: `node-version`, `npm-version`, `command-exists`, `env-var`, `custom`
+
+### Composite
+Combine multiple checks:
+```json
+{
+  "type": "composite",
+  "config": {
+    "operator": "and",
+    "checks": [
+      { "type": "file", "config": { "path": "src/index.ts", "condition": "exists" } },
+      { "type": "command", "config": { "command": "npm test", "expectedExitCode": 0 } }
+    ]
+  }
+}
+```
+
+## 🎨 Customization
+
+### Custom Agent Portraits
+Place custom images in `stormthekeep/assets/agents/`:
+- `lorekeeper.png`
+- `blacksmith.png`
+- `boredguy.png`
+- `protege.png`
+- `wizard.png`
+
+### Custom Theme
+Add a `stormthekeep/assets/custom-theme.css` file to override styles.
+
+## 🏗️ Development
+
+### Project Structure
+
+```
+stormTheKeep/
+├── src/
+│   ├── components/     # React components
+│   ├── screens/        # Page components
+│   ├── stores/         # Zustand state stores
+│   ├── hooks/          # Custom React hooks
+│   ├── types/          # TypeScript types
+│   └── services/       # API and verification services
+├── server/             # Express verification backend
+├── example-config/     # Example configuration
+└── public/             # Static assets
+```
+
+### Scripts
+
+| Script | Description |
+|--------|-------------|
+| `npm run dev` | Start development server |
+| `npm run dev:client` | Start only the frontend |
+| `npm run dev:server` | Start only the backend |
+| `npm run build` | Build for production |
+| `npm run preview` | Preview production build |
+
+### Tech Stack
+
+- **Frontend**: React 18, TypeScript, Tailwind CSS, Zustand, Framer Motion
+- **Backend**: Express.js, simple-git
+- **Build**: Vite
+
+## 🤝 AI Integration
+
+Storm the Keep is designed to work with AI coding assistants, particularly [Roo Code](https://roocode.dev). Each agent maps to specific Roo Code modes:
+
+| Agent | Primary Mode | Use Case |
+|-------|-------------|----------|
+| Lorekeeper | Ask | Understanding code |
+| Blacksmith | Code | Writing & reviewing |
+| Bored Guy | Code | Repetitive tasks |
+| Protégé | Code + Orchestrator | Features & delegation |
+| Wizard | Architect + Orchestrator | Design & coordination |
+
+## 📝 License
+
+MIT
+
+## 🙏 Acknowledgments
+
+Inspired by [Block's Champion's Program](https://engineering.block.xyz/blog/ai-assisted-development-at-block) and the R.P.I. methodology for AI-assisted development.

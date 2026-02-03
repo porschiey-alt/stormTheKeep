@@ -1,0 +1,22 @@
+{
+  "repo": {
+    "name": "Example Repository",
+    "description": "A sample repository demonstrating Storm the Keep onboarding",
+    "welcomeMessage": "Welcome, brave developer! You have entered the Example Repository - a land of learning and adventure. Complete quests to unlock your AI party members and master the ways of this codebase.",
+    "techStack": ["TypeScript", "React", "Node.js"],
+    "repoUrl": "https://github.com/example/example-repo"
+  },
+  "agents": {
+    "lorekeeper": {
+      "unlockMessage": "The Lorekeeper materializes from the ancient documentation. 'Ah, a new seeker! I've been expecting you. Let me teach you the sacred art of R.P.I. - Research, Plan, Implement. Together, we shall uncover the secrets of this realm.'"
+    }
+  },
+  "progression": {
+    "questsPerAgent": 3,
+    "allowSkip": false,
+    "showLockedQuests": true
+  },
+  "aiIntegration": {
+    "provider": "roocode"
+  }
+}

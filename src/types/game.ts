@@ -1,0 +1,79 @@
+import type { AgentId } from './agent';
+
+// Player state
+export interface Player {
+  name: string;
+  createdAt: string;
+  totalXP: number;
+  level: number;
+}
+
+// Party state
+export interface PartyState {
+  unlockedAgents: AgentId[];
+  activeAgent: AgentId | null;
+  agentXP: Record<AgentId, number>;
+}
+
+// UI state
+export type ScreenType = 'intro' | 'hub' | 'quest' | 'party' | 'settings';
+
+export interface UIState {
+  currentScreen: ScreenType;
+  dialogOpen: boolean;
+  currentDialog: DialogContent | null;
+  sidebarCollapsed: boolean;
+  soundEnabled: boolean;
+  animationsEnabled: boolean;
+}
+
+export interface DialogContent {
+  type: 'agent' | 'quest' | 'confirmation' | 'info' | 'error';
+  title: string;
+  message: string;
+  agentId?: AgentId;
+  actions?: DialogAction[];
+}
+
+export interface DialogAction {
+  label: string;
+  action: () => void;
+  variant?: 'primary' | 'secondary' | 'danger';
+}
+
+// Complete game state
+export interface GameState {
+  player: Player;
+  party: PartyState;
+  quests: import('./quest').QuestState;
+  ui: UIState;
+}
+
+// Initial state
+export const INITIAL_PLAYER: Player = {
+  name: '',
+  createdAt: '',
+  totalXP: 0,
+  level: 1,
+};
+
+export const INITIAL_PARTY: PartyState = {
+  unlockedAgents: [],
+  activeAgent: null,
+  agentXP: {
+    lorekeeper: 0,
+    blacksmith: 0,
+    boredguy: 0,
+    protege: 0,
+    wizard: 0,
+  },
+};
+
+export const INITIAL_UI: UIState = {
+  currentScreen: 'intro',
+  dialogOpen: false,
+  currentDialog: null,
+  sidebarCollapsed: false,
+  soundEnabled: true,
+  animationsEnabled: true,
+};

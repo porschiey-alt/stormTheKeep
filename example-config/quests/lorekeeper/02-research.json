@@ -1,0 +1,66 @@
+{
+  "id": "lorekeeper-02-research",
+  "title": "The Art of Research",
+  "description": "Learn the first pillar of R.P.I. - Research. Discover how to investigate code and understand its purpose.",
+  "agent": "lorekeeper",
+  "order": 2,
+  "storyText": "Research is not mere reading - it is the art of asking questions and finding answers in the code itself.",
+  "objectives": [
+    {
+      "id": "obj-find-entry",
+      "description": "Find the main entry point of the application",
+      "verification": {
+        "type": "file",
+        "config": {
+          "path": "src/main.tsx",
+          "condition": "exists"
+        }
+      }
+    },
+    {
+      "id": "obj-ask-question",
+      "description": "Use the Lorekeeper (Ask mode) to understand a piece of code",
+      "verification": {
+        "type": "manual",
+        "config": {
+          "confirmationText": "I have asked the Lorekeeper about the code"
+        }
+      }
+    }
+  ],
+  "hints": [
+    "Entry points are often named 'main', 'index', or 'app'",
+    "Use Roo Code's Ask mode to get explanations about code",
+    "Don't be afraid to ask 'why' - understanding intent is crucial"
+  ],
+  "resources": [
+    {
+      "title": "Roo Code Ask Mode Guide",
+      "url": "https://docs.roocode.dev/modes/ask",
+      "type": "external"
+    }
+  ],
+  "verification": {
+    "type": "composite",
+    "config": {
+      "operator": "and",
+      "checks": [
+        {
+          "type": "file",
+          "config": {
+            "path": "src/main.tsx",
+            "condition": "exists"
+          }
+        },
+        {
+          "type": "manual",
+          "config": {
+            "confirmationText": "I understand the R in R.P.I."
+          }
+        }
+      ]
+    }
+  },
+  "completionMessage": "You've learned to Research! The Lorekeeper smiles - 'Remember, young one: never code blindly. Always seek to understand first.'",
+  "xpReward": 75
+}

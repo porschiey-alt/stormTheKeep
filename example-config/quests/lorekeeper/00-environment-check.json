@@ -1,0 +1,91 @@
+{
+  "id": "lorekeeper-00-environment",
+  "title": "Prepare Your Toolkit",
+  "description": "Before embarking on your quest, ensure your development environment is properly configured.",
+  "agent": "lorekeeper",
+  "order": 0,
+  "storyText": "A wise adventurer always checks their gear before setting out. Let us verify that your tools are ready for the journey ahead.",
+  "objectives": [
+    {
+      "id": "obj-node",
+      "description": "Have Node.js installed (version 18.0 or higher)",
+      "verification": {
+        "type": "env",
+        "config": {
+          "type": "node-version",
+          "minVersion": "18.0.0"
+        }
+      }
+    },
+    {
+      "id": "obj-npm",
+      "description": "Have npm installed (version 9.0 or higher)",
+      "verification": {
+        "type": "env",
+        "config": {
+          "type": "npm-version",
+          "minVersion": "9.0.0"
+        }
+      }
+    },
+    {
+      "id": "obj-git",
+      "description": "Have Git installed and available",
+      "verification": {
+        "type": "env",
+        "config": {
+          "type": "command-exists",
+          "command": "git"
+        }
+      }
+    }
+  ],
+  "hints": [
+    "Download Node.js from https://nodejs.org - the LTS version is recommended",
+    "npm comes bundled with Node.js installation",
+    "Git can be downloaded from https://git-scm.com"
+  ],
+  "resources": [
+    {
+      "title": "Node.js Download",
+      "url": "https://nodejs.org/en/download",
+      "type": "external"
+    },
+    {
+      "title": "Git Download",
+      "url": "https://git-scm.com/downloads",
+      "type": "external"
+    }
+  ],
+  "verification": {
+    "type": "composite",
+    "config": {
+      "operator": "and",
+      "checks": [
+        {
+          "type": "env",
+          "config": {
+            "type": "node-version",
+            "minVersion": "18.0.0"
+          }
+        },
+        {
+          "type": "env",
+          "config": {
+            "type": "npm-version",
+            "minVersion": "9.0.0"
+          }
+        },
+        {
+          "type": "env",
+          "config": {
+            "type": "command-exists",
+            "command": "git"
+          }
+        }
+      ]
+    }
+  },
+  "completionMessage": "Your toolkit is ready! The Lorekeeper smiles - 'Excellent preparation. You have the essential tools of a modern developer. Now let us begin your real training.'",
+  "xpReward": 25
+}

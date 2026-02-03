@@ -1,0 +1,61 @@
+{
+  "id": "lorekeeper-03-rpi-mastery",
+  "title": "R.P.I. Mastery",
+  "description": "Complete your training with the Lorekeeper by demonstrating your understanding of Plan and Implement.",
+  "agent": "lorekeeper",
+  "order": 3,
+  "storyText": "Research alone is not enough. A true developer must also Plan their approach and only then Implement their solution.",
+  "objectives": [
+    {
+      "id": "obj-plan",
+      "description": "Create a simple plan for a small change (in a comment or document)",
+      "verification": {
+        "type": "manual",
+        "config": {
+          "confirmationText": "I have created a plan for my change"
+        }
+      }
+    },
+    {
+      "id": "obj-implement",
+      "description": "Make a small change to the codebase (even a comment counts!)",
+      "verification": {
+        "type": "git",
+        "config": {
+          "type": "has-commits",
+          "count": 1
+        }
+      }
+    },
+    {
+      "id": "obj-reflect",
+      "description": "Reflect on the R.P.I. process - what did you learn?",
+      "verification": {
+        "type": "manual",
+        "config": {
+          "confirmationText": "I understand R.P.I. and am ready for more"
+        }
+      }
+    }
+  ],
+  "hints": [
+    "Planning can be as simple as writing down what you want to do",
+    "Start small - even fixing a typo is valuable",
+    "The best plans consider potential issues before they arise"
+  ],
+  "resources": [
+    {
+      "title": "R.P.I. Method Overview",
+      "url": "https://engineering.block.xyz/blog/ai-assisted-development-at-block",
+      "type": "external"
+    }
+  ],
+  "verification": {
+    "type": "manual",
+    "config": {
+      "confirmationText": "I have mastered R.P.I."
+    }
+  },
+  "completionMessage": "REMARKABLE! You have completed your training with the Lorekeeper. As a reward, a new ally joins your party - The Blacksmith awaits to teach you the ways of code forging and PR creation!",
+  "xpReward": 100
+}

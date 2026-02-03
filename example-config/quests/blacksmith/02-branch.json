@@ -1,0 +1,53 @@
+{
+  "id": "blacksmith-02-branch",
+  "title": "Forging a Branch",
+  "description": "Learn to create feature branches for your work - the first step in contributing code.",
+  "agent": "blacksmith",
+  "order": 2,
+  "storyText": "A master blacksmith never works on the main blade. We create branches to perfect our craft safely.",
+  "objectives": [
+    {
+      "id": "obj-create-branch",
+      "description": "Create a new feature branch (name it anything you like)",
+      "verification": {
+        "type": "command",
+        "config": {
+          "command": "git branch --list | wc -l",
+          "expectedOutput": "2"
+        }
+      }
+    },
+    {
+      "id": "obj-checkout",
+      "description": "Switch to your new branch",
+      "verification": {
+        "type": "git",
+        "config": {
+          "type": "branch-current",
+          "pattern": "^(?!main$|master$).*"
+        }
+      }
+    }
+  ],
+  "hints": [
+    "Create a branch: git checkout -b feature/my-feature",
+    "Good branch names describe what you're working on",
+    "Switch branches: git checkout branch-name"
+  ],
+  "resources": [
+    {
+      "title": "Git Branching Basics",
+      "url": "https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging",
+      "type": "docs"
+    }
+  ],
+  "verification": {
+    "type": "git",
+    "config": {
+      "type": "branch-current",
+      "pattern": "^(?!main$|master$).*"
+    }
+  },
+  "completionMessage": "A new branch is born! The Blacksmith nods - 'Now you may work freely without fear of breaking the main forge.'",
+  "xpReward": 75
+}

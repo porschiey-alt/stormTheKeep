@@ -1,0 +1,84 @@
+{
+  "id": "blacksmith-01-setup",
+  "title": "Setting Up the Forge",
+  "description": "Prepare your development environment for creating and submitting code changes.",
+  "agent": "blacksmith",
+  "order": 1,
+  "storyText": "Before we can forge great code, we must ensure our forge is properly equipped.",
+  "objectives": [
+    {
+      "id": "obj-node",
+      "description": "Ensure Node.js is installed (v18 or higher)",
+      "verification": {
+        "type": "env",
+        "config": {
+          "type": "node-version",
+          "minVersion": "18.0.0"
+        }
+      }
+    },
+    {
+      "id": "obj-git-config",
+      "description": "Configure your Git identity (name and email)",
+      "verification": {
+        "type": "command",
+        "config": {
+          "command": "git config user.name && git config user.email",
+          "expectedExitCode": 0
+        }
+      }
+    },
+    {
+      "id": "obj-install",
+      "description": "Install project dependencies",
+      "verification": {
+        "type": "file",
+        "config": {
+          "path": "node_modules",
+          "condition": "exists"
+        }
+      }
+    }
+  ],
+  "hints": [
+    "Use 'node --version' to check your Node.js version",
+    "Git config: git config --global user.name 'Your Name'",
+    "Run 'npm install' to install dependencies"
+  ],
+  "resources": [
+    {
+      "title": "Node.js Download",
+      "url": "https://nodejs.org",
+      "type": "external"
+    },
+    {
+      "title": "Git Configuration",
+      "url": "https://git-scm.com/book/en/v2/Getting-Started-First-Time-Git-Setup",
+      "type": "docs"
+    }
+  ],
+  "verification": {
+    "type": "composite",
+    "config": {
+      "operator": "and",
+      "checks": [
+        {
+          "type": "env",
+          "config": {
+            "type": "node-version",
+            "minVersion": "18.0.0"
+          }
+        },
+        {
+          "type": "file",
+          "config": {
+            "path": "node_modules",
+            "condition": "exists"
+          }
+        }
+      ]
+    }
+  },
+  "completionMessage": "Your forge is ready! The Blacksmith tests the flame - 'Now we can begin creating code worthy of the realm.'",
+  "xpReward": 75
+}

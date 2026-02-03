@@ -1,0 +1,40 @@
+import { Routes, Route } from 'react-router-dom';
+import { useGameStore } from '@/stores/gameStore';
+import { useConfigLoader } from '@/hooks/useConfigLoader';
+import Layout from '@/components/layout/Layout';
+import IntroScreen from '@/screens/IntroScreen';
+import HubScreen from '@/screens/HubScreen';
+import AgentScreen from '@/screens/AgentScreen';
+import SettingsScreen from '@/screens/SettingsScreen';
+import LoadingScreen from '@/screens/LoadingScreen';
+import ErrorScreen from '@/screens/ErrorScreen';
+
+function App() {
+  const { isLoading, error } = useConfigLoader();
+  const playerName = useGameStore((state) => state.player.name);
+
+  if (isLoading) {
+    return <LoadingScreen />;
+  }
+
+  if (error) {
+    return <ErrorScreen error={error} />;
+  }
+
+  // If no player name, show intro
+  if (!playerName) {
+    return <IntroScreen />;
+  }
+
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<HubScreen />} />
+        <Route path="/agent/:agentId" element={<AgentScreen />} />
+        <Route path="/settings" element={<SettingsScreen />} />
+      </Routes>
+    </Layout>
+  );
+}
+
+export default App;

@@ -1,0 +1,50 @@
+{
+  "id": "lorekeeper-01-welcome",
+  "title": "Welcome to the Keep",
+  "description": "Begin your journey by exploring the repository and understanding its structure.",
+  "agent": "lorekeeper",
+  "order": 1,
+  "storyText": "Every great adventure begins with a single step. Before you can shape this realm, you must first understand it.",
+  "objectives": [
+    {
+      "id": "obj-readme",
+      "description": "Read the repository's README.md file",
+      "verification": {
+        "type": "manual",
+        "config": {
+          "confirmationText": "I have read and understood the README"
+        }
+      }
+    },
+    {
+      "id": "obj-structure",
+      "description": "Explore the folder structure of the project",
+      "verification": {
+        "type": "manual",
+        "config": {
+          "confirmationText": "I have explored the folder structure"
+        }
+      }
+    }
+  ],
+  "hints": [
+    "The README is usually in the root of the repository",
+    "Use the file explorer or 'ls' command to view folders",
+    "Pay attention to naming conventions - they often reveal the project's architecture"
+  ],
+  "resources": [
+    {
+      "title": "Project Documentation",
+      "url": "./docs",
+      "type": "docs"
+    }
+  ],
+  "verification": {
+    "type": "manual",
+    "config": {
+      "confirmationText": "I have completed the welcome quest"
+    }
+  },
+  "completionMessage": "Excellent! You've taken your first steps into this realm. The Lorekeeper nods approvingly - 'You show promise, young developer. Let us continue your training.'",
+  "xpReward": 50
+}

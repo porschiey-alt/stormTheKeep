@@ -1,0 +1,286 @@
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import type { 
+  Player, 
+  PartyState, 
+  UIState, 
+  DialogContent,
+  INITIAL_PLAYER,
+  INITIAL_PARTY,
+  INITIAL_UI 
+} from '@/types/game';
+import type { AgentId } from '@/types/agent';
+import type { QuestState } from '@/types/quest';
+
+interface GameStore {
+  // State
+  player: Player;
+  party: PartyState;
+  quests: QuestState;
+  ui: UIState;
+  
+  // Player actions
+  setPlayerName: (name: string) => void;
+  addXP: (amount: number) => void;
+  
+  // Party actions
+  unlockAgent: (agentId: AgentId) => void;
+  setActiveAgent: (agentId: AgentId | null) => void;
+  addAgentXP: (agentId: AgentId, amount: number) => void;
+  
+  // Quest actions
+  setCurrentQuest: (questId: string | null) => void;
+  completeQuest: (questId: string) => void;
+  completeObjective: (questId: string, objectiveId: string) => void;
+  setAvailableQuests: (questIds: string[]) => void;
+  startQuest: (questId: string) => void;
+  
+  // UI actions
+  setScreen: (screen: UIState['currentScreen']) => void;
+  openDialog: (dialog: DialogContent) => void;
+  closeDialog: () => void;
+  toggleSidebar: () => void;
+  toggleSound: () => void;
+  toggleAnimations: () => void;
+  
+  // Reset
+  resetProgress: () => void;
+}
+
+const initialQuestState: QuestState = {
+  available: [],
+  completed: [],
+  current: null,
+  progress: {},
+};
+
+const initialPlayerState: Player = {
+  name: '',
+  createdAt: '',
+  totalXP: 0,
+  level: 1,
+};
+
+const initialPartyState: PartyState = {
+  unlockedAgents: [],
+  activeAgent: null,
+  agentXP: {
+    lorekeeper: 0,
+    blacksmith: 0,
+    boredguy: 0,
+    protege: 0,
+    wizard: 0,
+  },
+};
+
+const initialUIState: UIState = {
+  currentScreen: 'intro',
+  dialogOpen: false,
+  currentDialog: null,
+  sidebarCollapsed: false,
+  soundEnabled: true,
+  animationsEnabled: true,
+};
+
+// Calculate level from XP (simple formula: level = floor(sqrt(xp / 100)) + 1)
+const calculateLevel = (xp: number): number => {
+  return Math.floor(Math.sqrt(xp / 100)) + 1;
+};
+
+export const useGameStore = create<GameStore>()(
+  persist(
+    (set, get) => ({
+      // Initial state
+      player: initialPlayerState,
+      party: initialPartyState,
+      quests: initialQuestState,
+      ui: initialUIState,
+      
+      // Player actions
+      setPlayerName: (name) => set((state) => ({
+        player: {
+          ...state.player,
+          name,
+          createdAt: state.player.createdAt || new Date().toISOString(),
+        },
+      })),
+      
+      addXP: (amount) => set((state) => {
+        const newXP = state.player.totalXP + amount;
+        return {
+          player: {
+            ...state.player,
+            totalXP: newXP,
+            level: calculateLevel(newXP),
+          },
+        };
+      }),
+      
+      // Party actions
+      unlockAgent: (agentId) => set((state) => {
+        if (state.party.unlockedAgents.includes(agentId)) {
+          return state;
+        }
+        return {
+          party: {
+            ...state.party,
+            unlockedAgents: [...state.party.unlockedAgents, agentId],
+            activeAgent: state.party.activeAgent || agentId,
+          },
+        };
+      }),
+      
+      setActiveAgent: (agentId) => set((state) => ({
+        party: {
+          ...state.party,
+          activeAgent: agentId,
+        },
+      })),
+      
+      addAgentXP: (agentId, amount) => set((state) => ({
+        party: {
+          ...state.party,
+          agentXP: {
+            ...state.party.agentXP,
+            [agentId]: (state.party.agentXP[agentId] || 0) + amount,
+          },
+        },
+      })),
+      
+      // Quest actions
+      setCurrentQuest: (questId) => set((state) => ({
+        quests: {
+          ...state.quests,
+          current: questId,
+        },
+      })),
+      
+      setAvailableQuests: (questIds) => set((state) => ({
+        quests: {
+          ...state.quests,
+          available: questIds,
+        },
+      })),
+      
+      startQuest: (questId) => set((state) => ({
+        quests: {
+          ...state.quests,
+          current: questId,
+          progress: {
+            ...state.quests.progress,
+            [questId]: {
+              questId,
+              startedAt: new Date(),
+              objectiveProgress: {},
+              attempts: (state.quests.progress[questId]?.attempts || 0) + 1,
+            },
+          },
+        },
+      })),
+      
+      completeQuest: (questId) => set((state) => {
+        const newCompleted = state.quests.completed.includes(questId)
+          ? state.quests.completed
+          : [...state.quests.completed, questId];
+        
+        return {
+          quests: {
+            ...state.quests,
+            completed: newCompleted,
+            current: state.quests.current === questId ? null : state.quests.current,
+            progress: {
+              ...state.quests.progress,
+              [questId]: {
+                ...state.quests.progress[questId],
+                completedAt: new Date(),
+              },
+            },
+          },
+        };
+      }),
+      
+      completeObjective: (questId, objectiveId) => set((state) => ({
+        quests: {
+          ...state.quests,
+          progress: {
+            ...state.quests.progress,
+            [questId]: {
+              ...state.quests.progress[questId],
+              objectiveProgress: {
+                ...state.quests.progress[questId]?.objectiveProgress,
+                [objectiveId]: true,
+              },
+            },
+          },
+        },
+      })),
+      
+      // UI actions
+      setScreen: (screen) => set((state) => ({
+        ui: {
+          ...state.ui,
+          currentScreen: screen,
+        },
+      })),
+      
+      openDialog: (dialog) => set((state) => ({
+        ui: {
+          ...state.ui,
+          dialogOpen: true,
+          currentDialog: dialog,
+        },
+      })),
+      
+      closeDialog: () => set((state) => ({
+        ui: {
+          ...state.ui,
+          dialogOpen: false,
+          currentDialog: null,
+        },
+      })),
+      
+      toggleSidebar: () => set((state) => ({
+        ui: {
+          ...state.ui,
+          sidebarCollapsed: !state.ui.sidebarCollapsed,
+        },
+      })),
+      
+      toggleSound: () => set((state) => ({
+        ui: {
+          ...state.ui,
+          soundEnabled: !state.ui.soundEnabled,
+        },
+      })),
+      
+      toggleAnimations: () => set((state) => ({
+        ui: {
+          ...state.ui,
+          animationsEnabled: !state.ui.animationsEnabled,
+        },
+      })),
+      
+      // Reset
+      resetProgress: () => set({
+        player: initialPlayerState,
+        party: initialPartyState,
+        quests: initialQuestState,
+        ui: { ...initialUIState, currentScreen: 'intro' },
+      }),
+    }),
+    {
+      name: 'storm-the-keep-progress',
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        player: state.player,
+        party: state.party,
+        quests: state.quests,
+        ui: {
+          soundEnabled: state.ui.soundEnabled,
+          animationsEnabled: state.ui.animationsEnabled,
+          sidebarCollapsed: state.ui.sidebarCollapsed,
+        },
+      }),
+    }
+  )
+);

@@ -1,0 +1,62 @@
+{
+  "id": "blacksmith-03-commit",
+  "title": "Tempering Your Code",
+  "description": "Learn to commit your changes with meaningful messages - the mark of a professional developer.",
+  "agent": "blacksmith",
+  "order": 3,
+  "storyText": "Each commit is a mark on your blade. Make them count, make them clear.",
+  "objectives": [
+    {
+      "id": "obj-change",
+      "description": "Make a change to any file in the project",
+      "verification": {
+        "type": "manual",
+        "config": {
+          "confirmationText": "I have made a change to the code"
+        }
+      }
+    },
+    {
+      "id": "obj-stage",
+      "description": "Stage your changes for commit",
+      "verification": {
+        "type": "manual",
+        "config": {
+          "confirmationText": "I have staged my changes"
+        }
+      }
+    },
+    {
+      "id": "obj-commit",
+      "description": "Commit with a descriptive message",
+      "verification": {
+        "type": "git",
+        "config": {
+          "type": "has-commits",
+          "count": 1
+        }
+      }
+    }
+  ],
+  "hints": [
+    "Stage files: git add filename or git add .",
+    "Commit: git commit -m 'Your descriptive message'",
+    "Good commit messages explain WHY, not just WHAT"
+  ],
+  "resources": [
+    {
+      "title": "How to Write Good Commit Messages",
+      "url": "https://cbea.ms/git-commit/",
+      "type": "external"
+    }
+  ],
+  "verification": {
+    "type": "git",
+    "config": {
+      "type": "has-commits",
+      "count": 1
+    }
+  },
+  "completionMessage": "Your code is tempered and committed! The Blacksmith inspects your work - 'A fine commit. You're ready to learn about... THE BORED GUY. He handles the tedious work so you don't have to!'",
+  "xpReward": 100
+}

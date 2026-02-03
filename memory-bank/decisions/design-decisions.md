@@ -1,0 +1,116 @@
+# Design Decisions
+
+This document tracks architectural and design decisions for the Storm the Keep project.
+
+---
+
+## UI/UX Architecture
+
+### Party-Centric Navigation (2024-02-03)
+
+**Decision:** Make party members (agents) the primary entry points for the application, replacing the quest board as the main hub.
+
+**Rationale:**
+- Party members are the core interaction mechanism - users work with specific agents
+- Combining an agent's terminal with their quests creates a cohesive workflow
+- Reduces navigation complexity by eliminating separate Quest Board and Party pages
+- Each agent becomes a "workspace" with their own persistent conversation
+
+**Implementation:**
+- Home page (`/`) shows party members as clickable cards
+- Agent page (`/agent/:agentId`) contains:
+  - Embedded terminal (agent-specific)
+  - Agent's quests with inline expansion/verification
+- Quest details expand inline rather than navigating to separate page
+- Sessions persist in-memory only (not across browser refreshes)
+
+**Affected Components:**
+- `HubScreen.tsx` - Now party-centric
+- `Layout.tsx` - No global CLI panel
+- `Sidebar.tsx` - Simplified navigation
+- New `AgentScreen.tsx` - Agent workspace
+- New `InlineQuestCard.tsx` - Expandable quest UI
+
+---
+
+## State Management
+
+### CLI Session Persistence (2024-02-03)
+
+**Decision:** CLI sessions persist in-memory only during a browser session, not across refreshes.
+
+**Rationale:**
+- Simplifies state management
+- Conversations with AI agents are contextual to the current session
+- Prevents stale conversation context
+- Users can start fresh by refreshing the page
+
+**Implementation:**
+- Remove `persist` middleware from `cliStore.ts`
+- Zustand store maintains sessions in memory
+- Each agent has a separate session in the `sessions` map
+- Navigating between agent pages preserves sessions until page refresh
+
+---
+
+## Navigation Structure
+
+### Simplified Navigation (2024-02-03)
+
+**Decision:** Remove Quest Board and Party navigation links from sidebar.
+
+**Rationale:**
+- Quest Board functionality is now accessed through agent pages
+- Party selection is now the home page
+- Reduces cognitive load and redundant navigation options
+
+**Kept Navigation:**
+- Home (party selection)
+- Settings
+- Party member quick-select in sidebar (navigates to agent pages)
+
+---
+
+## Component Architecture
+
+### Embedded vs Global Terminal (2024-02-03)
+
+**Decision:** Terminal is embedded within agent pages rather than as a global panel at the bottom of all pages.
+
+**Rationale:**
+- Each terminal is contextually relevant to the current agent
+- No need for terminal access on non-agent pages
+- Cleaner page layouts without reserved bottom space
+- Terminal size can be more flexible within page layout
+
+**Implementation:**
+- `EmbeddedTerminal.tsx` wrapper for page integration
+- Reuses existing `Terminal.tsx` component
+- No minimize/maximize controls (part of page flow)
+- Responsive sizing with minimum height constraints
+
+---
+
+## Visual Theme
+
+### Arcane Blue Color Theme (2026-02-03)
+
+**Decision:** Replace the golden/amber accent color palette with an arcane blue theme.
+
+**Rationale:**
+- Creates a more mystical, wizard-like atmosphere fitting the "arcane programmer" concept
+- Blue tones evoke technology and magic together
+- Differentiates from common fantasy gold themes
+- Provides better contrast with the dark stone backgrounds
+
+**Color Palette:**
+- Primary accent: `arcane-500` (#3b82f6) - Bright arcane blue
+- Light accents: `arcane-400` (#59a3ff) - For highlights and hover states
+- Dark accents: `arcane-700` (#1d4ed8) - For borders and shadows
+- Glow effects use rgba(59, 130, 246, 0.3-0.6)
+
+**Affected Files:**
+- `tailwind.config.js` - Replaced `gold` palette with `arcane` palette
+- `src/index.css` - Updated CSS variables, animations, and utility classes
+- All component files using `gold-*`, `amber-*`, `yellow-*`, `orange-*` classes
+- Button classes renamed from `fantasy-button-gold` to `fantasy-button-arcane`
