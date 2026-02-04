@@ -6,6 +6,7 @@ import Layout from '@/components/layout/Layout';
 import IntroScreen from '@/screens/IntroScreen';
 import HubScreen from '@/screens/HubScreen';
 import AgentScreen from '@/screens/AgentScreen';
+import PartyScreen from '@/screens/PartyScreen';
 import SettingsScreen from '@/screens/SettingsScreen';
 import LoadingScreen from '@/screens/LoadingScreen';
 import ErrorScreen from '@/screens/ErrorScreen';
@@ -32,6 +33,7 @@ function App() {
       <Routes>
         <Route path="/" element={<HubScreen />} />
         <Route path="/agent/:agentId" element={<AgentScreen />} />
+        <Route path="/party" element={<PartyScreen />} />
         <Route path="/settings" element={<SettingsScreen />} />
       </Routes>
     </Layout>

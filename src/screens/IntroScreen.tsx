@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useGameStore } from '@/stores/gameStore';
 import { useConfigStore } from '@/stores/configStore';
@@ -10,11 +11,13 @@ export default function IntroScreen() {
   const [name, setName] = useState('');
   const { setPlayerName, unlockAgent } = useGameStore();
   const { config } = useConfigStore();
+  const navigate = useNavigate();
 
   const handleStart = () => {
     if (name.trim()) {
       setPlayerName(name.trim());
       unlockAgent('lorekeeper');
+      navigate('/party');
     }
   };
 
