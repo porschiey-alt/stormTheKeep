@@ -4,10 +4,7 @@ import type {
   Player, 
   PartyState, 
   UIState, 
-  DialogContent,
-  INITIAL_PLAYER,
-  INITIAL_PARTY,
-  INITIAL_UI 
+  DialogContent 
 } from '@/types/game';
 import type { AgentId } from '@/types/agent';
 import type { QuestState } from '@/types/quest';
@@ -89,7 +86,7 @@ const calculateLevel = (xp: number): number => {
 
 export const useGameStore = create<GameStore>()(
   persist(
-    (set, get) => ({
+    (set, _get) => ({
       // Initial state
       player: initialPlayerState,
       party: initialPartyState,

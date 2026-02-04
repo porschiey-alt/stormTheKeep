@@ -2,6 +2,17 @@ import { EventEmitter } from 'events';
 import type { AgentDefinition } from './agentsParser.js';
 export type AgentId = 'lorekeeper' | 'blacksmith' | 'boredguy' | 'protege' | 'wizard';
 /**
+ * Agent permissions for the Copilot bridge
+ * Controls what actions an agent is allowed to perform
+ * NOTE: These must match the permissions defined in src/types/agent.ts
+ */
+export interface AgentPermissions {
+    /** Can the agent edit/write code files */
+    canEditCode: boolean;
+    /** Can the agent run shell commands */
+    canRunCommands: boolean;
+}
+/**
  * ACP Permission Option
  */
 export interface PermissionOption {
@@ -48,6 +59,18 @@ export declare class CopilotBridge extends EventEmitter {
     private permissionTimeoutMs;
     private instanceId;
     constructor(options?: CopilotBridgeOptions);
+    /**
+     * Get agent permissions from AGENT_PERMISSIONS constant
+     */
+    private getAgentPermissions;
+    /**
+     * Check if an agent is allowed to perform a specific permission type
+     */
+    private isPermissionAllowed;
+    /**
+     * Get a character-appropriate denial message for when an agent cannot perform an action
+     */
+    private getDenialMessage;
     /**
      * Set agent definitions from AGENTS.md
      */
