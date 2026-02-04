@@ -1,10 +1,48 @@
 import { spawn, ChildProcess } from 'child_process';
 import { Readable, Writable } from 'stream';
 import { EventEmitter } from 'events';
+import { randomUUID } from 'crypto';
 import * as acp from '@agentclientprotocol/sdk';
 import type { AgentDefinition } from './agentsParser.js';
 
 export type AgentId = 'lorekeeper' | 'blacksmith' | 'boredguy' | 'protege' | 'wizard';
+
+/**
+ * ACP Permission Option
+ */
+export interface PermissionOption {
+  kind: 'allow_once' | 'allow_always' | 'deny' | 'custom';
+  name: string;
+  optionId: string;
+}
+
+/**
+ * Permission request that will be sent to the frontend
+ */
+export interface PermissionRequest {
+  id: string;
+  agentId: AgentId;
+  type: 'shell_command' | 'file_read' | 'file_write' | 'mcp_tool' | 'unknown';
+  description: string;
+  command?: string;
+  path?: string;
+  toolName?: string;
+  timestamp: Date;
+  /** ACP options for this permission (allow_once, allow_always, etc.) */
+  options?: PermissionOption[];
+}
+
+/**
+ * Pending permission waiting for user response
+ */
+interface PendingPermission {
+  id: string;
+  agentId: AgentId;
+  params: acp.RequestPermissionRequest;
+  resolve: (result: acp.RequestPermissionResponse) => void;
+  timestamp: Date;
+  timeoutId: NodeJS.Timeout;
+}
 
 interface ACPSession {
   agentId: AgentId;
@@ -14,29 +52,47 @@ interface ACPSession {
   systemPrompt: string;
   conversationHistory: Array<{ role: 'user' | 'assistant'; content: string }>;
   isProcessing: boolean;
+  onChunkCallback: ((chunk: string) => void) | null;
 }
 
 interface CopilotBridgeOptions {
   copilotPath?: string;
   workingDirectory?: string;
+  permissionTimeoutMs?: number;
 }
+
+// Permission timeout default: 60 seconds
+const DEFAULT_PERMISSION_TIMEOUT_MS = 60000;
 
 /**
  * CopilotBridge manages communication with GitHub Copilot CLI via ACP protocol
- * Each agent maintains its own conversation context and ACP session
+ * 
+ * Features:
+ * - Per-agent sessions with conversation history
+ * - Permission request handling with user approval flow
+ * - Tool execution event streaming
+ * - Full pass-through of Copilot commands
  */
+// Global singleton holder to survive hot reloads
+let globalCopilotBridge: CopilotBridge | null = null;
+
 export class CopilotBridge extends EventEmitter {
   private sessions: Map<AgentId, ACPSession> = new Map();
   private agentDefinitions: Map<string, AgentDefinition> = new Map();
+  private pendingPermissions: Map<string, PendingPermission> = new Map();
   private copilotPath: string;
   private workingDirectory: string;
   private copilotAvailable: boolean | null = null;
+  private permissionTimeoutMs: number;
+  private instanceId: string;
 
   constructor(options: CopilotBridgeOptions = {}) {
     super();
-    // Path to copilot executable
+    this.instanceId = Math.random().toString(36).slice(2, 8);
     this.copilotPath = options.copilotPath || process.env.COPILOT_CLI_PATH || 'copilot';
     this.workingDirectory = options.workingDirectory || process.cwd();
+    this.permissionTimeoutMs = options.permissionTimeoutMs || DEFAULT_PERMISSION_TIMEOUT_MS;
+    console.log(`🔧 CopilotBridge instance ${this.instanceId} created`);
   }
 
   /**
@@ -55,7 +111,6 @@ export class CopilotBridge extends EventEmitter {
     }
 
     return new Promise((resolve) => {
-      // Try to run 'copilot --version' to check availability
       const check = spawn(this.copilotPath, ['--version'], {
         shell: true,
         windowsHide: true,
@@ -76,20 +131,161 @@ export class CopilotBridge extends EventEmitter {
       check.on('close', (code) => {
         this.copilotAvailable = code === 0 || hasOutput;
         if (this.copilotAvailable) {
-          console.log('✅ GitHub Copilot CLI is available (ACP mode)');
+          console.log('✅ GitHub Copilot CLI is available (ACP mode with permissions)');
         } else {
           console.log('⚠️  GitHub Copilot CLI not available (exit code:', code, ')');
         }
         resolve(this.copilotAvailable);
       });
 
-      // Timeout after 5 seconds
       setTimeout(() => {
         check.kill();
         this.copilotAvailable = false;
         resolve(false);
       }, 5000);
     });
+  }
+
+  /**
+   * Format permission parameters into a human-readable description
+   * ACP SDK uses options array with kind, name, and optionId
+   * The actual action details are in params.toolCall
+   */
+  private formatPermissionDescription(params: acp.RequestPermissionRequest): PermissionRequest {
+    const id = randomUUID();
+    const options = params.options || [];
+    const toolCall = params.toolCall;
+    
+    // Convert ACP options to our format
+    const formattedOptions = options.map(o => ({
+      kind: o.kind as 'allow_once' | 'allow_always' | 'deny' | 'custom',
+      name: o.name,
+      optionId: o.optionId,
+    }));
+    
+    // Extract the title from toolCall - this describes what's actually being done
+    const title = toolCall?.title || 'Unknown action';
+    const toolKind = toolCall?.kind || 'other';
+    const rawInput = toolCall?.rawInput as Record<string, unknown> | undefined;
+    
+    // Try to extract command/path from rawInput if available
+    const command = rawInput?.command as string | undefined
+      || rawInput?.cmd as string | undefined
+      || rawInput?.script as string | undefined;
+    const path = rawInput?.path as string | undefined
+      || rawInput?.file as string | undefined
+      || rawInput?.filePath as string | undefined;
+    const toolName = rawInput?.tool as string | undefined
+      || rawInput?.name as string | undefined;
+    
+    // Determine permission type based on toolKind
+    let permissionType: 'shell_command' | 'file_read' | 'file_write' | 'mcp_tool' | 'unknown';
+    
+    switch (toolKind) {
+      case 'execute':
+        permissionType = 'shell_command';
+        break;
+      case 'read':
+        permissionType = 'file_read';
+        break;
+      case 'edit':
+      case 'delete':
+      case 'move':
+        permissionType = 'file_write';
+        break;
+      default:
+        // Try to infer from title
+        const titleLower = title.toLowerCase();
+        if (titleLower.includes('run') || titleLower.includes('command') || titleLower.includes('execute')) {
+          permissionType = 'shell_command';
+        } else if (titleLower.includes('read') || titleLower.includes('view')) {
+          permissionType = 'file_read';
+        } else if (titleLower.includes('write') || titleLower.includes('edit') || titleLower.includes('create')) {
+          permissionType = 'file_write';
+        } else if (titleLower.includes('tool') || titleLower.includes('mcp')) {
+          permissionType = 'mcp_tool';
+        } else {
+          permissionType = 'unknown';
+        }
+    }
+    
+    return {
+      id,
+      agentId: 'lorekeeper', // Will be set by caller
+      type: permissionType,
+      description: title,
+      command: command || (permissionType === 'shell_command' ? title : undefined),
+      path: path,
+      toolName: toolName || (permissionType === 'mcp_tool' ? title : undefined),
+      timestamp: new Date(),
+      options: formattedOptions,
+    };
+  }
+
+  /**
+   * Resolve a pending permission request
+   * ACP SDK expects outcome to be "cancelled" or "selected" with optionId
+   */
+  resolvePermission(permissionId: string, outcome: 'approved' | 'approved_session' | 'denied' | 'cancelled', editedInput?: string): boolean {
+    const pending = this.pendingPermissions.get(permissionId);
+    if (!pending) {
+      console.warn(`⚠️ No pending permission found for id: ${permissionId}`);
+      return false;
+    }
+
+    // Clear the timeout
+    clearTimeout(pending.timeoutId);
+
+    // Map our outcomes to ACP's format
+    // ACP expects: { outcome: "cancelled" } or { outcome: "selected", optionId: string }
+    let acpOutcome: acp.RequestPermissionOutcome;
+    const options = pending.params.options || [];
+    
+    if (outcome === 'cancelled' || outcome === 'denied') {
+      // Both cancelled and denied map to ACP's cancelled
+      acpOutcome = { outcome: 'cancelled' };
+    } else if (outcome === 'approved_session') {
+      // approved_session - select "allow_always" option, falling back to "allow_once"
+      const allowAlwaysOption = options.find(o => o.kind === 'allow_always');
+      const allowOnceOption = options.find(o => o.kind === 'allow_once');
+      const allowOption = allowAlwaysOption || allowOnceOption;
+      
+      if (allowOption) {
+        acpOutcome = { outcome: 'selected', optionId: allowOption.optionId };
+      } else {
+        // Fallback to cancelled if no allow option found
+        acpOutcome = { outcome: 'cancelled' };
+      }
+    } else {
+      // approved (once) - select "allow_once" option, falling back to "allow_always"
+      const allowOnceOption = options.find(o => o.kind === 'allow_once');
+      const allowAlwaysOption = options.find(o => o.kind === 'allow_always');
+      const allowOption = allowOnceOption || allowAlwaysOption;
+      
+      if (allowOption) {
+        acpOutcome = { outcome: 'selected', optionId: allowOption.optionId };
+      } else {
+        // Fallback to cancelled if no allow option found
+        acpOutcome = { outcome: 'cancelled' };
+      }
+    }
+
+    // Resolve the promise with the ACP-formatted outcome
+    pending.resolve({ outcome: acpOutcome });
+    this.pendingPermissions.delete(permissionId);
+
+    console.log(`✅ Permission ${permissionId} resolved: ${outcome} -> ACP ${acpOutcome.outcome}${editedInput ? ` (edited: ${editedInput})` : ''}`);
+    
+    // Emit event for logging/audit
+    this.emit('permission-resolved', {
+      id: permissionId,
+      agentId: pending.agentId,
+      outcome,
+      editedInput,
+      timestamp: new Date(),
+    });
+
+    return true;
   }
 
   /**
@@ -108,11 +304,11 @@ export class CopilotBridge extends EventEmitter {
         systemPrompt: definition?.prompt || this.getDefaultPrompt(agentId),
         conversationHistory: [],
         isProcessing: false,
+        onChunkCallback: null,
       };
       this.sessions.set(agentId, session);
     }
 
-    // If we don't have a connection or session, create one
     if (!session.connection || !session.sessionId) {
       await this.initializeACPConnection(session);
     }
@@ -121,10 +317,9 @@ export class CopilotBridge extends EventEmitter {
   }
 
   /**
-   * Initialize ACP connection for a session
+   * Initialize ACP connection for a session with full permission support
    */
   private async initializeACPConnection(session: ACPSession): Promise<void> {
-    // Spawn copilot process with ACP stdio mode
     const copilotProcess = spawn(this.copilotPath, ['--acp', '--stdio'], {
       stdio: ['pipe', 'pipe', 'inherit'],
       shell: true,
@@ -137,41 +332,164 @@ export class CopilotBridge extends EventEmitter {
 
     session.process = copilotProcess;
 
-    // Create ACP streams (NDJSON over stdio)
     const output = Writable.toWeb(copilotProcess.stdin) as WritableStream<Uint8Array>;
     const input = Readable.toWeb(copilotProcess.stdout) as ReadableStream<Uint8Array>;
     const stream = acp.ndJsonStream(output, input);
 
-    // Store callback for streaming chunks
-    let onChunkCallback: ((chunk: string) => void) | null = null;
-
+    // Create ACP client with full permission and session update handling
     const client: acp.Client = {
-      async requestPermission(_params) {
-        // Cancel tool calls - we don't need them for simple chat
-        return { outcome: { outcome: 'cancelled' as const } };
+      /**
+       * Handle permission requests from Copilot
+       * This is called when Copilot wants to run a command, read a file, etc.
+       * ACP SDK uses RequestPermissionRequest (with options array and toolCall) and RequestPermissionResponse
+       */
+      requestPermission: async (params: acp.RequestPermissionRequest): Promise<acp.RequestPermissionResponse> => {
+        const permissionRequest = this.formatPermissionDescription(params);
+        permissionRequest.agentId = session.agentId;
+
+        console.log(`🔐 Permission requested for ${session.agentId}: ${permissionRequest.type}`);
+        console.log(`   Title: ${params.toolCall?.title}`);
+        console.log(`   Kind: ${params.toolCall?.kind}`);
+        console.log(`   Description: ${permissionRequest.description}`);
+        console.log(`   Command: ${permissionRequest.command || 'N/A'}`);
+        console.log(`   Path: ${permissionRequest.path || 'N/A'}`);
+        console.log(`   Options: ${params.options?.map(o => o.name).join(', ')}`);
+
+        // Create a promise that will be resolved when user responds
+        return new Promise((resolve) => {
+          // Set up timeout for auto-cancel
+          const timeoutId = setTimeout(() => {
+            console.log(`⏰ Permission ${permissionRequest.id} timed out`);
+            this.pendingPermissions.delete(permissionRequest.id);
+            resolve({ outcome: { outcome: 'cancelled' } });
+            
+            // Emit timeout event
+            this.emit('permission-timeout', {
+              id: permissionRequest.id,
+              agentId: session.agentId,
+            });
+          }, this.permissionTimeoutMs);
+
+          // Store the pending permission
+          this.pendingPermissions.set(permissionRequest.id, {
+            id: permissionRequest.id,
+            agentId: session.agentId,
+            params,
+            resolve,
+            timestamp: new Date(),
+            timeoutId,
+          });
+
+          // Emit permission request to be forwarded to frontend
+          this.emit('permission-request', permissionRequest);
+        });
       },
 
-      async sessionUpdate(params) {
+      /**
+       * Handle session updates from Copilot
+       * This receives text chunks, tool events, and other updates
+       * ACP SDK uses SessionNotification with update: SessionUpdate
+       */
+      sessionUpdate: async (params: acp.SessionNotification): Promise<void> => {
         const update = params.update;
+        const updateType = (update as any).sessionUpdate;
 
-        if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
-          // Stream the text chunk
-          if (onChunkCallback) {
-            onChunkCallback(update.content.text);
+        switch (updateType) {
+          case 'agent_message_chunk': {
+            const content = (update as any).content;
+            if (content?.type === 'text' && session.onChunkCallback) {
+              session.onChunkCallback(content.text);
+            }
+            break;
           }
+
+          case 'tool_call_start': {
+            const toolUpdate = update as any;
+            console.log(`🔧 Tool started: ${toolUpdate.toolName || 'unknown'}`);
+            this.emit('tool-start', {
+              agentId: session.agentId,
+              tool: toolUpdate.toolName || 'unknown',
+              callId: toolUpdate.callId,
+            });
+            
+            // Optionally stream a notification to the terminal
+            if (session.onChunkCallback) {
+              session.onChunkCallback(`\n⚡ Running: ${toolUpdate.toolName || 'tool'}...\n`);
+            }
+            break;
+          }
+
+          case 'tool_call_output': {
+            const outputUpdate = update as any;
+            console.log(`📤 Tool output received`);
+            
+            // Stream tool output to terminal
+            if (outputUpdate.output && session.onChunkCallback) {
+              session.onChunkCallback(`\n--- Output ---\n${outputUpdate.output}\n--------------\n`);
+            }
+            
+            this.emit('tool-output', {
+              agentId: session.agentId,
+              output: outputUpdate.output,
+              callId: outputUpdate.callId,
+            });
+            break;
+          }
+
+          case 'tool_call_end': {
+            const endUpdate = update as any;
+            console.log(`✅ Tool ended: ${endUpdate.toolName || 'unknown'} (success: ${endUpdate.success})`);
+            this.emit('tool-end', {
+              agentId: session.agentId,
+              tool: endUpdate.toolName || 'unknown',
+              success: endUpdate.success,
+              callId: endUpdate.callId,
+            });
+            break;
+          }
+
+          case 'tool_call_error': {
+            const errorUpdate = update as any;
+            console.error(`❌ Tool error: ${errorUpdate.error}`);
+            
+            if (session.onChunkCallback) {
+              session.onChunkCallback(`\n❌ Tool error: ${errorUpdate.error}\n`);
+            }
+            
+            this.emit('tool-error', {
+              agentId: session.agentId,
+              error: errorUpdate.error,
+              callId: errorUpdate.callId,
+            });
+            break;
+          }
+
+          case 'agent_thought_chunk': {
+            // Agent thought chunks are transient thinking text - emit for UI display
+            const content = (update as any).content;
+            if (content?.type === 'text' && content.text) {
+              this.emit('thought-chunk', {
+                agentId: session.agentId,
+                text: content.text,
+              });
+            }
+            break;
+          }
+
+          default:
+            // Log unknown update types for debugging
+            console.log(`📨 Session update: ${updateType}`, JSON.stringify(update).slice(0, 200));
         }
       },
     };
 
     const connection = new acp.ClientSideConnection((_agent) => client, stream);
 
-    // Initialize the connection
     await connection.initialize({
       protocolVersion: acp.PROTOCOL_VERSION,
       clientCapabilities: {},
     });
 
-    // Create a new session with the system prompt context
     const sessionResult = await connection.newSession({
       cwd: this.workingDirectory,
       mcpServers: [],
@@ -180,19 +498,21 @@ export class CopilotBridge extends EventEmitter {
     session.connection = connection;
     session.sessionId = sessionResult.sessionId;
 
-    // Store the onChunk callback setter on the session
-    (session as any).setOnChunk = (callback: ((chunk: string) => void) | null) => {
-      onChunkCallback = callback;
-    };
+    console.log(`🔗 ACP session created for agent: ${session.agentId} (with permission support)`);
 
-    console.log(`🔗 ACP session created for agent: ${session.agentId}`);
-
-    // Handle process exit
-    copilotProcess.on('exit', () => {
-      console.log(`🔌 ACP process exited for agent: ${session.agentId}`);
+    copilotProcess.on('exit', (code) => {
+      console.log(`🔌 ACP process exited for agent: ${session.agentId} (code: ${code})`);
       session.process = null;
       session.connection = null;
       session.sessionId = null;
+    });
+
+    copilotProcess.on('error', (error) => {
+      console.error(`❌ ACP process error for ${session.agentId}:`, error);
+      this.emit('process-error', {
+        agentId: session.agentId,
+        error: error.message,
+      });
     });
   }
 
@@ -221,10 +541,11 @@ export class CopilotBridge extends EventEmitter {
     onComplete: () => void,
     onError: (error: Error) => void
   ): Promise<void> {
-    // Check if Copilot is available
+    console.log(`📤 [${this.instanceId}] sendMessage called for ${agentId}: "${message.slice(0, 50)}..."`);
     const available = await this.checkCopilotAvailable();
+    console.log(`   [${this.instanceId}] Copilot available: ${available}, cached value: ${this.copilotAvailable}`);
     if (!available) {
-      // Fall back to simulated response
+      console.log(`   [${this.instanceId}] Falling back to simulation`);
       this.simulateResponse(agentId, message, onChunk, onComplete);
       return;
     }
@@ -238,26 +559,18 @@ export class CopilotBridge extends EventEmitter {
       }
 
       session.isProcessing = true;
-
-      // Set up chunk streaming callback
-      if ((session as any).setOnChunk) {
-        (session as any).setOnChunk(onChunk);
-      }
+      session.onChunkCallback = onChunk;
 
       // Build the full prompt with system context and conversation history
       const fullPrompt = this.buildPromptWithContext(session, message);
 
-      // Send prompt via ACP
+      // Send prompt via ACP - this may trigger permission requests
       const promptResult = await session.connection!.prompt({
         sessionId: session.sessionId!,
         prompt: [{ type: 'text', text: fullPrompt }],
       });
 
-      // Clear the chunk callback
-      if ((session as any).setOnChunk) {
-        (session as any).setOnChunk(null);
-      }
-
+      session.onChunkCallback = null;
       session.isProcessing = false;
 
       // Add to conversation history
@@ -266,7 +579,6 @@ export class CopilotBridge extends EventEmitter {
         { role: 'assistant', content: '(response streamed)' }
       );
 
-      // Check stop reason
       if (promptResult.stopReason !== 'end_turn') {
         console.log(`Prompt finished with stopReason=${promptResult.stopReason}`);
       }
@@ -276,14 +588,10 @@ export class CopilotBridge extends EventEmitter {
     } catch (error) {
       console.error('ACP error:', error);
       
-      // Get session to reset state
       const session = this.sessions.get(agentId);
       if (session) {
         session.isProcessing = false;
-        // Clear the chunk callback
-        if ((session as any).setOnChunk) {
-          (session as any).setOnChunk(null);
-        }
+        session.onChunkCallback = null;
       }
       
       onError(error as Error);
@@ -300,7 +608,6 @@ export class CopilotBridge extends EventEmitter {
       '',
     ];
 
-    // Include conversation history if any
     if (session.conversationHistory.length > 0) {
       contextLines.push('# Conversation History');
       const recentHistory = session.conversationHistory.slice(-6);
@@ -317,7 +624,6 @@ export class CopilotBridge extends EventEmitter {
 
   /**
    * Simulate a response when Copilot is not available
-   * This provides a fallback experience for development/testing
    */
   private simulateResponse(
     agentId: AgentId,
@@ -325,7 +631,6 @@ export class CopilotBridge extends EventEmitter {
     onChunk: (chunk: string) => void,
     onComplete: () => void
   ): void {
-    // Get or create session - properly typed
     let session = this.sessions.get(agentId);
     if (!session) {
       const definition = this.agentDefinitions.get(agentId);
@@ -335,8 +640,9 @@ export class CopilotBridge extends EventEmitter {
         connection: null,
         sessionId: null,
         systemPrompt: definition?.prompt || this.getDefaultPrompt(agentId),
-        conversationHistory: [] as Array<{ role: 'user' | 'assistant'; content: string }>,
+        conversationHistory: [],
         isProcessing: false,
+        onChunkCallback: null,
       };
       this.sessions.set(agentId, session);
     }
@@ -353,9 +659,8 @@ export class CopilotBridge extends EventEmitter {
       `1. GitHub Copilot CLI installed ('copilot' command)\n` +
       `2. Authenticated with GitHub\n` +
       `3. The 'copilot' command accessible in your PATH\n\n` +
-      `Once installed, the CLI will use the ACP protocol for communication!`;
+      `Once installed, the CLI will use the ACP protocol for full terminal integration!`;
 
-    // Simulate streaming by sending chunks with delays
     const words = response.split(' ');
     let index = 0;
 
@@ -380,18 +685,14 @@ export class CopilotBridge extends EventEmitter {
 
   /**
    * Initialize ACP session for an agent (pre-warms the connection)
-   * Call this on page load to reduce first message latency
    */
   async initializeSession(agentId: AgentId): Promise<boolean> {
     try {
-      // Check if Copilot is available
       const available = await this.checkCopilotAvailable();
       if (!available) {
-        // Still return true - we'll use simulated responses
         return true;
       }
 
-      // Get or create the session (this initializes the ACP connection)
       await this.getOrCreateACPSession(agentId);
       return true;
     } catch (error) {
@@ -407,15 +708,22 @@ export class CopilotBridge extends EventEmitter {
     const session = this.sessions.get(agentId);
     if (session) {
       session.isProcessing = false;
-      if ((session as any).setOnChunk) {
-        (session as any).setOnChunk(null);
-      }
-      // Kill the process to stop processing
+      session.onChunkCallback = null;
+      
       if (session.process) {
         session.process.kill('SIGTERM');
         session.process = null;
         session.connection = null;
         session.sessionId = null;
+      }
+    }
+
+    // Also cancel any pending permissions for this agent
+    for (const [permissionId, pending] of this.pendingPermissions) {
+      if (pending.agentId === agentId) {
+        clearTimeout(pending.timeoutId);
+        pending.resolve({ outcome: { outcome: 'cancelled' } });
+        this.pendingPermissions.delete(permissionId);
       }
     }
   }
@@ -438,9 +746,38 @@ export class CopilotBridge extends EventEmitter {
   }
 
   /**
+   * Get all pending permissions (for debugging/UI)
+   * ACP SDK uses options array instead of permission property
+   */
+  getPendingPermissions(): PermissionRequest[] {
+    return Array.from(this.pendingPermissions.values()).map(p => {
+      // Extract description from the first allow option
+      const options = p.params.options || [];
+      const allowOption = options.find(o => o.kind === 'allow_once' || o.kind === 'allow_always');
+      const description = allowOption?.name || `Permission with ${options.length} options`;
+      
+      return {
+        id: p.id,
+        agentId: p.agentId,
+        type: 'unknown' as const,
+        description,
+        timestamp: p.timestamp,
+      };
+    });
+  }
+
+  /**
    * Cleanup all sessions
    */
   cleanup(): void {
+    // Cancel all pending permissions
+    for (const [_permissionId, pending] of this.pendingPermissions) {
+      clearTimeout(pending.timeoutId);
+      pending.resolve({ outcome: { outcome: 'cancelled' } });
+    }
+    this.pendingPermissions.clear();
+
+    // Cleanup all sessions
     for (const [agentId, session] of this.sessions) {
       this.cancelProcessing(agentId);
       if (session.process) {

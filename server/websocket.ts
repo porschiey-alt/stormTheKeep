@@ -1,12 +1,24 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { Server } from 'http';
 import { loadAgentDefinitions, agentDefinitionsToObject } from './services/agentsParser.js';
-import { copilotBridge, type AgentId } from './services/copilotBridge.js';
+import { copilotBridge, type AgentId, type PermissionRequest } from './services/copilotBridge.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+// PTY manager type for type safety
+type PTYManagerType = typeof import('./services/ptyManager.js').ptyManager;
+
+// PTY manager is disabled due to node-pty Windows AttachConsole issues
+// The ACP mode provides full Copilot functionality including permissions
+// TODO: Re-enable PTY mode when node-pty Windows issues are resolved
+const ptyManager: PTYManagerType | null = null;
+console.log('ℹ️ PTY mode disabled - using ACP mode for Copilot integration');
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Terminal mode - PTY provides true CLI experience, ACP is for structured AI chat
+type TerminalMode = 'pty' | 'acp';
 
 // WebSocket message types
 interface WSMessage {
@@ -24,18 +36,24 @@ interface SwitchAgentPayload {
   agentId: AgentId;
 }
 
-interface CommandPayload {
-  command: string;
-  args: string[];
+interface PermissionResponsePayload {
+  permissionId: string;
+  outcome: 'approved' | 'approved_session' | 'denied' | 'cancelled';
+  editedInput?: string;
 }
 
-// Built-in commands
-const BUILTIN_COMMANDS = ['help', 'quest', 'hint', 'verify', 'switch', 'history', 'clear'];
+interface ResizePayload {
+  cols: number;
+  rows: number;
+}
+
+// Storm-the-Keep specific commands - only these are intercepted
+const STORM_COMMANDS = ['quest', 'hint', 'verify', 'switch', 'history', 'clear', 'mode'];
 
 /**
- * Parse user input to detect built-in commands
+ * Parse user input to detect Storm-specific built-in commands
  */
-function parseCommand(input: string): { type: 'builtin' | 'chat'; command?: string; args?: string[]; content?: string } {
+function parseCommand(input: string): { type: 'builtin' | 'passthrough'; command?: string; args?: string[]; content?: string } {
   const trimmed = input.trim();
   
   if (trimmed.startsWith('/')) {
@@ -43,40 +61,56 @@ function parseCommand(input: string): { type: 'builtin' | 'chat'; command?: stri
     const command = parts[0].toLowerCase();
     const args = parts.slice(1);
     
-    if (BUILTIN_COMMANDS.includes(command)) {
+    if (STORM_COMMANDS.includes(command)) {
       return { type: 'builtin', command, args };
     }
   }
   
-  return { type: 'chat', content: trimmed };
+  return { type: 'passthrough', content: trimmed };
 }
 
 /**
- * Handle built-in commands
+ * Handle Storm-specific built-in commands
  */
 function handleBuiltinCommand(
   ws: WebSocket,
   command: string,
   args: string[],
-  currentAgent: AgentId
-): void {
+  currentAgent: AgentId,
+  currentMode: TerminalMode
+): { response?: string; newMode?: TerminalMode } {
   let response = '';
+  let newMode: TerminalMode | undefined;
   
   switch (command) {
-    case 'help':
-      response = `
-📜 **Available Commands**
+    case 'mode':
+      if (args.length === 0) {
+        response = `📡 Current mode: **${currentMode}**\n\n` +
+          `Available modes:\n` +
+          `  /mode pty  - Full Copilot CLI (supports /plugins, /mcp, etc.)\n` +
+          `  /mode acp  - Structured AI chat mode\n\n` +
+          `PTY mode provides the true Copilot CLI experience.`;
+      } else {
+        const targetMode = args[0].toLowerCase();
+        if (targetMode === 'pty' || targetMode === 'acp') {
+          newMode = targetMode as TerminalMode;
+          response = `🔄 Switching to ${targetMode.toUpperCase()} mode...`;
+        } else {
+          response = `⚠️ Unknown mode: ${args[0]}\nAvailable: pty, acp`;
+        }
+      }
+      break;
 
-/help          - Show this help message
-/quest         - Show current quest objectives
-/hint          - Request a hint from the current agent
-/verify        - Manually trigger quest verification
-/switch <agent> - Switch to a different agent (lorekeeper, blacksmith, boredguy, protege, wizard)
-/history       - Show conversation history with current agent
-/clear         - Clear the terminal
-
-Or just type your message to chat with the current agent!
-`;
+    case 'quest':
+      response = '📋 Use the quest panel above to view current objectives.\n(Quest integration coming soon!)';
+      break;
+      
+    case 'hint':
+      response = '💡 Requesting hint from agent...\n(Hint integration coming soon!)';
+      break;
+      
+    case 'verify':
+      response = '✅ Triggering verification...\n(Verification integration coming soon!)';
       break;
       
     case 'switch':
@@ -87,7 +121,7 @@ Or just type your message to chat with the current agent!
         const validAgents: AgentId[] = ['lorekeeper', 'blacksmith', 'boredguy', 'protege', 'wizard'];
         if (validAgents.includes(targetAgent)) {
           sendMessage(ws, 'switch-agent', { agentId: targetAgent });
-          return;
+          return {};
         } else {
           response = `⚠️ Unknown agent: ${args[0]}\nAvailable: lorekeeper, blacksmith, boredguy, protege, wizard`;
         }
@@ -106,30 +140,13 @@ Or just type your message to chat with the current agent!
       
     case 'clear':
       sendMessage(ws, 'clear', {});
-      return;
-      
-    case 'quest':
-      response = '📋 Use the quest panel above to view current objectives.\n(Quest integration coming soon!)';
-      break;
-      
-    case 'hint':
-      response = '💡 Requesting hint from agent...\n(Hint integration coming soon!)';
-      break;
-      
-    case 'verify':
-      response = '✅ Triggering verification...\n(Verification integration coming soon!)';
-      break;
+      return {};
       
     default:
-      response = `⚠️ Unknown command: /${command}\nType /help for available commands.`;
+      response = `⚠️ Unknown command: /${command}\nStorm commands: /quest, /hint, /verify, /switch, /history, /clear, /mode`;
   }
   
-  sendMessage(ws, 'output', {
-    agentId: currentAgent,
-    content: response,
-    isComplete: true,
-    isSystem: true,
-  });
+  return { response, newMode };
 }
 
 /**
@@ -149,14 +166,19 @@ function sendMessage(ws: WebSocket, type: string, payload: unknown): void {
  * Initialize WebSocket server
  */
 export async function initWebSocket(server: Server): Promise<WebSocketServer> {
-  console.log('🔌 Initializing WebSocket server for CLI...');
+  console.log('🔌 Initializing WebSocket server for CLI (PTY + ACP modes)...');
   
   // Load agent definitions
   const agentDefinitions = await loadAgentDefinitions(__dirname);
   copilotBridge.setAgentDefinitions(agentDefinitions);
   
   // Check Copilot availability
-  await copilotBridge.checkCopilotAvailable();
+  const copilotAvailable = await copilotBridge.checkCopilotAvailable();
+  // PTY availability depends on both ptyManager loading successfully AND Copilot being available
+  const ptyAvailable = ptyManager ? await ptyManager.checkCopilotAvailable() : false;
+  
+  console.log(`📡 Copilot ACP mode: ${copilotAvailable ? '✅' : '❌'}`);
+  console.log(`🖥️ Copilot PTY mode: ${ptyAvailable ? '✅' : '❌'}${!ptyManager ? ' (node-pty unavailable)' : ''}`);
   
   const wss = new WebSocketServer({ server, path: '/ws/cli' });
   
@@ -164,11 +186,106 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     console.log('🔗 CLI WebSocket client connected');
     
     let currentAgent: AgentId = 'lorekeeper';
+    // Default to ACP mode (more reliable across platforms)
+    let currentMode: TerminalMode = 'acp';
     
-    // Send initial connection message with agent definitions
+    // Set up PTY event listeners for this connection (only if PTY is available)
+    const onPtyOutput = (data: { agentId: AgentId; data: string; isRaw: boolean }) => {
+      if (data.agentId === currentAgent && currentMode === 'pty') {
+        sendMessage(ws, 'pty-output', {
+          agentId: data.agentId,
+          data: data.data,
+        });
+      }
+    };
+    
+    const onPtyReady = (data: { agentId: AgentId }) => {
+      if (data.agentId === currentAgent) {
+        sendMessage(ws, 'pty-ready', { agentId: data.agentId });
+      }
+    };
+    
+    const onPtyPermissionPrompt = (data: { agentId: AgentId; data: string }) => {
+      if (data.agentId === currentAgent) {
+        sendMessage(ws, 'pty-permission-prompt', {
+          agentId: data.agentId,
+          prompt: data.data,
+        });
+      }
+    };
+    
+    const onPtyExit = (data: { agentId: AgentId; exitCode: number; signal: number | undefined }) => {
+      sendMessage(ws, 'pty-exit', data);
+    };
+    
+    // Subscribe to PTY manager events (only if available)
+    if (ptyManager) {
+      ptyManager.on('output', onPtyOutput);
+      ptyManager.on('ready', onPtyReady);
+      ptyManager.on('permission-prompt', onPtyPermissionPrompt);
+      ptyManager.on('exit', onPtyExit);
+    }
+    
+    // Set up ACP event listeners (for permission requests in ACP mode)
+    const onPermissionRequest = (request: PermissionRequest) => {
+      if (currentMode === 'acp') {
+        sendMessage(ws, 'permission-request', request);
+      }
+    };
+    
+    const onPermissionTimeout = (data: { id: string; agentId: AgentId }) => {
+      if (currentMode === 'acp') {
+        sendMessage(ws, 'permission-timeout', data);
+      }
+    };
+    
+    const onToolStart = (data: { agentId: AgentId; tool: string; callId?: string }) => {
+      if (currentMode === 'acp') {
+        sendMessage(ws, 'tool-start', data);
+      }
+    };
+    
+    const onToolOutput = (data: { agentId: AgentId; output: string; callId?: string }) => {
+      if (currentMode === 'acp') {
+        sendMessage(ws, 'tool-output', data);
+      }
+    };
+    
+    const onToolEnd = (data: { agentId: AgentId; tool: string; success: boolean; callId?: string }) => {
+      if (currentMode === 'acp') {
+        sendMessage(ws, 'tool-end', data);
+      }
+    };
+    
+    const onToolError = (data: { agentId: AgentId; error: string; callId?: string }) => {
+      if (currentMode === 'acp') {
+        sendMessage(ws, 'tool-error', data);
+      }
+    };
+    
+    const onThoughtChunk = (data: { agentId: AgentId; text: string }) => {
+      if (currentMode === 'acp' && data.agentId === currentAgent) {
+        sendMessage(ws, 'thought-chunk', data);
+      }
+    };
+    
+    copilotBridge.on('permission-request', onPermissionRequest);
+    copilotBridge.on('permission-timeout', onPermissionTimeout);
+    copilotBridge.on('tool-start', onToolStart);
+    copilotBridge.on('tool-output', onToolOutput);
+    copilotBridge.on('tool-end', onToolEnd);
+    copilotBridge.on('tool-error', onToolError);
+    copilotBridge.on('thought-chunk', onThoughtChunk);
+    
+    // Send initial connection message
     sendMessage(ws, 'connected', {
       message: 'Connected to Storm the Keep CLI',
       agentDefinitions: agentDefinitionsToObject(agentDefinitions),
+      mode: currentMode,
+      modesAvailable: {
+        pty: ptyAvailable,
+        acp: copilotAvailable,
+      },
     });
     
     ws.on('message', async (data: Buffer) => {
@@ -177,29 +294,28 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
         
         switch (message.type) {
           case 'init-session': {
-            // Pre-initialize ACP session for faster first response
             const { agentId } = message.payload as SwitchAgentPayload;
             currentAgent = agentId;
             
-            console.log(`📦 Received init-session for ${agentId}`);
+            console.log(`📦 Initializing session for ${agentId} in ${currentMode} mode`);
             
             try {
-              // Initialize the session (this warms up the connection)
-              const initialized = await copilotBridge.initializeSession(agentId);
-              if (initialized) {
-                console.log(`✅ Session initialized for ${agentId}`);
-                sendMessage(ws, 'session-ready', { agentId });
+              if (currentMode === 'pty' && ptyManager) {
+                // Initialize PTY session
+                await ptyManager.getOrCreateSession(agentId);
+                sendMessage(ws, 'session-ready', { agentId, mode: 'pty' });
               } else {
-                console.log(`⏭️ Session already exists for ${agentId}`);
-                // Still notify client that session is ready
-                sendMessage(ws, 'session-ready', { agentId });
+                // Initialize ACP session
+                const initialized = await copilotBridge.initializeSession(agentId);
+                if (initialized) {
+                  sendMessage(ws, 'session-ready', { agentId, mode: 'acp' });
+                }
               }
             } catch (error) {
               console.error('Error initializing session:', error);
-              // Send error to client so they can handle it
               sendMessage(ws, 'session-error', {
                 agentId,
-                error: error instanceof Error ? error.message : 'Failed to initialize AI session'
+                error: error instanceof Error ? error.message : 'Failed to initialize session'
               });
             }
             break;
@@ -209,17 +325,43 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
             const { agentId, content } = message.payload as InputPayload;
             currentAgent = agentId;
             
-            // Parse for built-in commands
+            // Parse for Storm-specific commands
             const parsed = parseCommand(content);
             
             if (parsed.type === 'builtin' && parsed.command) {
-              handleBuiltinCommand(ws, parsed.command, parsed.args || [], currentAgent);
-            } else if (parsed.content) {
-              // Send to Copilot bridge
+              const result = handleBuiltinCommand(ws, parsed.command, parsed.args || [], currentAgent, currentMode);
+              
+              if (result.response) {
+                sendMessage(ws, 'output', {
+                  agentId: currentAgent,
+                  content: result.response,
+                  isComplete: true,
+                  isSystem: true,
+                });
+              }
+              
+              // Handle mode switch
+              if (result.newMode && result.newMode !== currentMode) {
+                currentMode = result.newMode;
+                sendMessage(ws, 'mode-changed', { mode: currentMode });
+                
+                // Initialize session in new mode
+                if (currentMode === 'pty' && ptyManager) {
+                  await ptyManager.getOrCreateSession(currentAgent);
+                  sendMessage(ws, 'session-ready', { agentId: currentAgent, mode: 'pty' });
+                }
+              }
+            } else if (currentMode === 'pty' && ptyManager) {
+              // PTY mode - send directly to PTY
+              const session = await ptyManager.getOrCreateSession(agentId);
+              if (session) {
+                ptyManager.writeLine(agentId, parsed.content!);
+              }
+            } else {
+              // ACP mode - send through copilotBridge
               await copilotBridge.sendMessage(
                 agentId,
-                parsed.content,
-                // onChunk
+                parsed.content!,
                 (chunk: string) => {
                   sendMessage(ws, 'output', {
                     agentId,
@@ -227,7 +369,6 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
                     isComplete: false,
                   });
                 },
-                // onComplete
                 () => {
                   sendMessage(ws, 'output', {
                     agentId,
@@ -235,7 +376,6 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
                     isComplete: true,
                   });
                 },
-                // onError
                 (error: Error) => {
                   sendMessage(ws, 'error', {
                     message: error.message,
@@ -247,6 +387,41 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
             break;
           }
           
+          case 'pty-input': {
+            // Raw PTY input (for things like arrow keys, ctrl sequences)
+            const { agentId, data } = message.payload as { agentId: AgentId; data: string };
+            if (currentMode === 'pty' && ptyManager) {
+              ptyManager.write(agentId, data);
+            }
+            break;
+          }
+          
+          case 'pty-resize': {
+            const { cols, rows } = message.payload as ResizePayload;
+            if (currentMode === 'pty' && ptyManager) {
+              ptyManager.resize(currentAgent, cols, rows);
+            }
+            break;
+          }
+          
+          case 'permission-response': {
+            if (currentMode === 'acp') {
+              // ACP mode permission response
+              const { permissionId, outcome, editedInput } = message.payload as PermissionResponsePayload;
+              copilotBridge.resolvePermission(permissionId, outcome, editedInput);
+            } else if (ptyManager) {
+              // PTY mode - send y/n directly (or custom input if provided)
+              const { outcome, editedInput } = message.payload as PermissionResponsePayload;
+              if (editedInput) {
+                // User provided alternative input
+                ptyManager.writeLine(currentAgent, editedInput);
+              } else {
+                ptyManager.respondToPermission(currentAgent, outcome === 'approved' || outcome === 'approved_session');
+              }
+            }
+            break;
+          }
+          
           case 'switch-agent': {
             const { agentId } = message.payload as SwitchAgentPayload;
             currentAgent = agentId;
@@ -254,14 +429,24 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
             break;
           }
           
-          case 'command': {
-            const { command, args } = message.payload as CommandPayload;
-            handleBuiltinCommand(ws, command, args, currentAgent);
+          case 'set-mode': {
+            const { mode } = message.payload as { mode: TerminalMode };
+            if ((mode === 'pty' && ptyAvailable) || (mode === 'acp' && copilotAvailable)) {
+              currentMode = mode;
+              sendMessage(ws, 'mode-changed', { mode });
+            } else {
+              sendMessage(ws, 'error', { message: `Mode ${mode} is not available` });
+            }
             break;
           }
           
           case 'cancel': {
-            copilotBridge.cancelProcessing(currentAgent);
+            if (currentMode === 'pty' && ptyManager) {
+              // Send Ctrl+C to PTY
+              ptyManager.write(currentAgent, '\x03');
+            } else {
+              copilotBridge.cancelProcessing(currentAgent);
+            }
             sendMessage(ws, 'cancelled', { agentId: currentAgent });
             break;
           }
@@ -286,6 +471,23 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     
     ws.on('close', () => {
       console.log('🔌 CLI WebSocket client disconnected');
+      
+      // Unsubscribe from PTY events (if PTY was available)
+      if (ptyManager) {
+        ptyManager.off('output', onPtyOutput);
+        ptyManager.off('ready', onPtyReady);
+        ptyManager.off('permission-prompt', onPtyPermissionPrompt);
+        ptyManager.off('exit', onPtyExit);
+      }
+      
+      // Unsubscribe from ACP events
+      copilotBridge.off('permission-request', onPermissionRequest);
+      copilotBridge.off('permission-timeout', onPermissionTimeout);
+      copilotBridge.off('tool-start', onToolStart);
+      copilotBridge.off('tool-output', onToolOutput);
+      copilotBridge.off('tool-end', onToolEnd);
+      copilotBridge.off('tool-error', onToolError);
+      copilotBridge.off('thought-chunk', onThoughtChunk);
     });
     
     ws.on('error', (error) => {
@@ -293,7 +495,7 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     });
   });
   
-  console.log('✅ WebSocket server initialized at /ws/cli');
+  console.log('✅ WebSocket server initialized at /ws/cli (PTY + ACP modes)');
   return wss;
 }
 

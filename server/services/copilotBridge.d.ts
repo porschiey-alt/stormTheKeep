@@ -1,20 +1,33 @@
 import { EventEmitter } from 'events';
 import type { AgentDefinition } from './agentsParser.js';
 export type AgentId = 'lorekeeper' | 'blacksmith' | 'boredguy' | 'protege' | 'wizard';
+/**
+ * Permission request that will be sent to the frontend
+ */
+export interface PermissionRequest {
+    id: string;
+    agentId: AgentId;
+    type: 'shell_command' | 'file_read' | 'file_write' | 'mcp_tool' | 'unknown';
+    description: string;
+    command?: string;
+    path?: string;
+    toolName?: string;
+    timestamp: Date;
+}
 interface CopilotBridgeOptions {
     copilotPath?: string;
     workingDirectory?: string;
+    permissionTimeoutMs?: number;
 }
-/**
- * CopilotBridge manages communication with GitHub Copilot CLI via ACP protocol
- * Each agent maintains its own conversation context and ACP session
- */
 export declare class CopilotBridge extends EventEmitter {
     private sessions;
     private agentDefinitions;
+    private pendingPermissions;
     private copilotPath;
     private workingDirectory;
     private copilotAvailable;
+    private permissionTimeoutMs;
+    private instanceId;
     constructor(options?: CopilotBridgeOptions);
     /**
      * Set agent definitions from AGENTS.md
@@ -25,11 +38,21 @@ export declare class CopilotBridge extends EventEmitter {
      */
     checkCopilotAvailable(): Promise<boolean>;
     /**
+     * Format permission parameters into a human-readable description
+     * ACP SDK uses options array with kind, name, and optionId
+     */
+    private formatPermissionDescription;
+    /**
+     * Resolve a pending permission request
+     * ACP SDK expects outcome to be "cancelled" or "selected" with optionId
+     */
+    resolvePermission(permissionId: string, outcome: 'approved' | 'denied' | 'cancelled'): boolean;
+    /**
      * Initialize or get an ACP session for an agent
      */
     private getOrCreateACPSession;
     /**
-     * Initialize ACP connection for a session
+     * Initialize ACP connection for a session with full permission support
      */
     private initializeACPConnection;
     /**
@@ -47,9 +70,12 @@ export declare class CopilotBridge extends EventEmitter {
     private buildPromptWithContext;
     /**
      * Simulate a response when Copilot is not available
-     * This provides a fallback experience for development/testing
      */
     private simulateResponse;
+    /**
+     * Initialize ACP session for an agent (pre-warms the connection)
+     */
+    initializeSession(agentId: AgentId): Promise<boolean>;
     /**
      * Cancel any ongoing processing for an agent
      */
@@ -65,6 +91,11 @@ export declare class CopilotBridge extends EventEmitter {
         role: 'user' | 'assistant';
         content: string;
     }>;
+    /**
+     * Get all pending permissions (for debugging/UI)
+     * ACP SDK uses options array instead of permission property
+     */
+    getPendingPermissions(): PermissionRequest[];
     /**
      * Cleanup all sessions
      */

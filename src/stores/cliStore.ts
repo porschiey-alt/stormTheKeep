@@ -1,12 +1,21 @@
 import { create } from 'zustand';
 import type { AgentId } from '@/types/agent';
-import type { CLIMessage, AgentDefinition, CLIState, CLIActions } from '@/types/cli';
+import type { CLIMessage, AgentDefinition, CLIState, CLIActions, PermissionRequest } from '@/types/cli';
 
 // Generate unique message ID
 const generateId = () => `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
+// Sentence ending regex - matches ., !, or ? followed by space or end of string
+const SENTENCE_END_REGEX = /[.!?](?:\s|$)/;
+
 // CLI Store - sessions persist in memory only during browser session
-interface CLIStore extends CLIState, CLIActions {}
+interface CLIStore extends CLIState, CLIActions {
+  // Transient agent thought state
+  currentThought: string;
+  thoughtBuffer: string;
+  setThoughtChunk: (text: string) => void;
+  clearThought: () => void;
+}
 
 export const useCLIStore = create<CLIStore>()(
   (set, get) => ({
@@ -16,6 +25,9 @@ export const useCLIStore = create<CLIStore>()(
     isConnected: false,
     isProcessing: false,
     agentDefinitions: {},
+    pendingPermission: null,
+    currentThought: '',
+    thoughtBuffer: '',
 
     // Actions
     setActiveAgent: (agentId: AgentId) => {
@@ -153,6 +165,51 @@ export const useCLIStore = create<CLIStore>()(
         };
       });
     },
+
+    setPendingPermission: (permission: PermissionRequest | null) => {
+      console.log('cliStore: setPendingPermission called with:', permission);
+      set({ pendingPermission: permission });
+      console.log('cliStore: After set, state.pendingPermission:', useCLIStore.getState().pendingPermission);
+    },
+
+    setThoughtChunk: (text: string) => {
+      const state = get();
+      const newBuffer = state.thoughtBuffer + text;
+      
+      // Check if buffer contains a complete sentence
+      const sentenceMatch = SENTENCE_END_REGEX.exec(newBuffer);
+      
+      if (sentenceMatch) {
+        // Found a sentence ending - extract the complete sentence
+        const endIndex = sentenceMatch.index + sentenceMatch[0].length;
+        const completeSentence = newBuffer.slice(0, endIndex).trim();
+        const remaining = newBuffer.slice(endIndex);
+        
+        // Display the complete sentence and keep remainder in buffer
+        set({
+          currentThought: completeSentence,
+          thoughtBuffer: remaining,
+        });
+      } else {
+        // No complete sentence yet - just update buffer and show partial text
+        // Only show if we have a reasonable amount of text
+        if (newBuffer.length > 10) {
+          set({
+            currentThought: newBuffer.trim(),
+            thoughtBuffer: newBuffer,
+          });
+        } else {
+          set({ thoughtBuffer: newBuffer });
+        }
+      }
+    },
+
+    clearThought: () => {
+      set({
+        currentThought: '',
+        thoughtBuffer: '',
+      });
+    },
   })
 );
 
@@ -160,7 +217,9 @@ export const useCLIStore = create<CLIStore>()(
 export const useActiveAgent = () => useCLIStore((state) => state.activeAgent);
 export const useIsConnected = () => useCLIStore((state) => state.isConnected);
 export const useIsProcessing = () => useCLIStore((state) => state.isProcessing);
-export const useAgentSession = (agentId: AgentId | null) => 
+export const usePendingPermission = () => useCLIStore((state) => state.pendingPermission);
+export const useCurrentThought = () => useCLIStore((state) => state.currentThought);
+export const useAgentSession = (agentId: AgentId | null) =>
   useCLIStore((state) => agentId ? state.sessions[agentId] : undefined);
 export const useAgentMessages = (agentId: AgentId | null) =>
   useCLIStore((state) => agentId ? state.sessions[agentId]?.messages || [] : []);

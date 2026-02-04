@@ -3,7 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Terminal as TerminalIcon, Maximize2, Minimize2, Circle } from 'lucide-react';
 import { useCLI } from '@/hooks/useCLI';
 import { useGameStore } from '@/stores/gameStore';
+import { useCLIStore, usePendingPermission } from '@/stores/cliStore';
 import { Terminal } from './Terminal';
+import PermissionDialog from './PermissionDialog';
 import type { AgentId } from '@/types/agent';
 
 // Agent display config - using arcane blue theme for consistency
@@ -21,21 +23,52 @@ interface CLIProps {
 }
 
 export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps) {
+  console.log('CLI.tsx: Component rendering');
+  
   const [isMinimized, setIsMinimized] = useState(defaultMinimized);
   const [isMaximized, setIsMaximized] = useState(false);
   const [height, setHeight] = useState(defaultHeight);
   const [isDragging, setIsDragging] = useState(false);
+  
+  // Add manual debug subscription to verify store is working
+  useEffect(() => {
+    console.log('CLI.tsx: Setting up manual store subscription');
+    const unsub = useCLIStore.subscribe((state) => {
+      console.log('CLI.tsx: Store subscription fired! pendingPermission:', state.pendingPermission);
+    });
+    return () => {
+      console.log('CLI.tsx: Cleaning up manual store subscription');
+      unsub();
+    };
+  }, []);
   
   const {
     isConnected,
     isProcessing,
     activeAgent,
     messages,
+    // Use direct store selector for pendingPermission to ensure re-render
+    // pendingPermission from useCLI wasn't triggering re-renders
+    terminalMode,
     sendMessage,
+    sendRawInput,
     switchAgent,
     // clearMessages, // Available but not used in UI yet
     cancelProcessing,
+    respondToPermission,
+    resizeTerminal,
+    onPtyOutput,
   } = useCLI();
+
+  // Get pendingPermission directly from store to ensure proper subscription
+  // This selector subscribes to the specific slice of state
+  const pendingPermission = usePendingPermission();
+  console.log('CLI.tsx: usePendingPermission() returned:', pendingPermission);
+
+  // Debug: Log when pendingPermission changes
+  useEffect(() => {
+    console.log('CLI.tsx: pendingPermission useEffect triggered:', pendingPermission);
+  }, [pendingPermission]);
 
   const { party } = useGameStore();
   const unlockedAgents = party.unlockedAgents;
@@ -74,128 +107,152 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
   const agentConfig = activeAgent ? AGENT_CONFIG[activeAgent] : null;
 
   return (
-    <motion.div
-      initial={{ y: 100, opacity: 0 }}
-      animate={{ 
-        y: 0, 
-        opacity: 1,
-        height: isMaximized ? '100%' : isMinimized ? 'auto' : height,
-      }}
-      transition={{ type: 'spring', damping: 20 }}
-      className={`
-        fixed bottom-0 left-0 right-0 z-50
-        ${isMaximized ? 'top-0' : ''}
-        bg-stone-900 border-t border-stone-700
-        shadow-2xl
-      `}
-    >
-      {/* Resize Handle */}
-      {!isMinimized && !isMaximized && (
-        <div
-          onMouseDown={handleMouseDown}
-          className={`
-            absolute top-0 left-0 right-0 h-2 cursor-ns-resize
-            hover:bg-arcane-500/30 transition-colors
-            ${isDragging ? 'bg-arcane-500/50' : ''}
-          `}
-        />
-      )}
+    <>
+      {/* Permission Dialog - shown when Copilot requests permission */}
+      <PermissionDialog
+        permission={pendingPermission}
+        onAllow={() => respondToPermission('approved')}
+        onAllowSession={() => respondToPermission('approved_session')}
+        onDeny={() => respondToPermission('denied')}
+        onCancel={() => respondToPermission('cancelled')}
+        onEdit={(input) => respondToPermission('cancelled', input)}
+      />
 
-      {/* Header */}
-      <div className={`
-        flex items-center justify-between px-4 py-2
-        bg-gradient-to-r ${agentConfig?.color || 'from-stone-700 to-stone-800'}
-        border-b border-stone-600
-      `}>
-        {/* Left: Agent tabs */}
-        <div className="flex items-center gap-2">
-          <TerminalIcon size={18} className="text-parchment-300" />
-          <span className="font-medieval text-parchment-200">Party CLI</span>
-          
-          {/* Agent tabs */}
-          <div className="flex items-center gap-1 ml-4">
-            {unlockedAgents.map((agentId) => {
-              const config = AGENT_CONFIG[agentId];
-              const isActive = activeAgent === agentId;
-              return (
-                <button
-                  key={agentId}
-                  onClick={() => switchAgent(agentId)}
-                  className={`
-                    px-3 py-1 rounded-t text-sm flex items-center gap-1
-                    transition-colors
-                    ${isActive 
-                      ? 'bg-stone-900 text-parchment-200 border-t border-x border-stone-600' 
-                      : 'bg-stone-800/50 text-parchment-400 hover:text-parchment-200'}
-                  `}
-                >
-                  <span>{config.emoji}</span>
-                  <span className="hidden sm:inline">{config.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right: Controls */}
-        <div className="flex items-center gap-2">
-          {/* Connection status */}
-          <div className={`
-            flex items-center gap-1 text-xs px-2 py-1 rounded
-            ${isConnected ? 'bg-green-900/50 text-green-400' : 'bg-red-900/50 text-red-400'}
-          `}>
-            <Circle size={8} fill={isConnected ? '#4ade80' : '#f87171'} />
-            <span>{isConnected ? 'Connected' : 'Disconnected'}</span>
-          </div>
-
-          {/* Processing indicator */}
-          {isProcessing && (
-            <div className="flex items-center gap-1 text-xs text-arcane-400">
-              <div className="w-2 h-2 rounded-full bg-arcane-400 animate-pulse" />
-              <span>Processing...</span>
-            </div>
-          )}
-
-          {/* Window controls */}
-          <button
-            onClick={() => setIsMinimized(!isMinimized)}
-            className="p-1 hover:bg-stone-700 rounded transition-colors text-parchment-400 hover:text-parchment-200"
-            title={isMinimized ? 'Expand' : 'Minimize'}
-          >
-            {isMinimized ? <Maximize2 size={16} /> : <Minimize2 size={16} />}
-          </button>
-          <button
-            onClick={() => setIsMaximized(!isMaximized)}
-            className="p-1 hover:bg-stone-700 rounded transition-colors text-parchment-400 hover:text-parchment-200"
-            title={isMaximized ? 'Restore' : 'Maximize'}
-          >
-            <Maximize2 size={16} />
-          </button>
-        </div>
-      </div>
-
-      {/* Terminal Content */}
-      <AnimatePresence>
-        {!isMinimized && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: isMaximized ? 'calc(100% - 48px)' : height - 48, opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
-            <Terminal
-              activeAgent={activeAgent}
-              messages={messages}
-              isConnected={isConnected}
-              isProcessing={isProcessing}
-              onInput={sendMessage}
-              onCancel={cancelProcessing}
-            />
-          </motion.div>
+      <motion.div
+        initial={{ y: 100, opacity: 0 }}
+        animate={{ 
+          y: 0, 
+          opacity: 1,
+          height: isMaximized ? '100%' : isMinimized ? 'auto' : height,
+        }}
+        transition={{ type: 'spring', damping: 20 }}
+        className={`
+          fixed bottom-0 left-0 right-0 z-40
+          ${isMaximized ? 'top-0' : ''}
+          bg-stone-900 border-t border-stone-700
+          shadow-2xl
+        `}
+      >
+        {/* Resize Handle */}
+        {!isMinimized && !isMaximized && (
+          <div
+            onMouseDown={handleMouseDown}
+            className={`
+              absolute top-0 left-0 right-0 h-2 cursor-ns-resize
+              hover:bg-arcane-500/30 transition-colors
+              ${isDragging ? 'bg-arcane-500/50' : ''}
+            `}
+          />
         )}
-      </AnimatePresence>
-    </motion.div>
+
+        {/* Header */}
+        <div className={`
+          flex items-center justify-between px-4 py-2
+          bg-gradient-to-r ${agentConfig?.color || 'from-stone-700 to-stone-800'}
+          border-b border-stone-600
+        `}>
+          {/* Left: Agent tabs */}
+          <div className="flex items-center gap-2">
+            <TerminalIcon size={18} className="text-parchment-300" />
+            <span className="font-medieval text-parchment-200">Party CLI</span>
+            
+            {/* Agent tabs */}
+            <div className="flex items-center gap-1 ml-4">
+              {unlockedAgents.map((agentId) => {
+                const config = AGENT_CONFIG[agentId];
+                const isActive = activeAgent === agentId;
+                return (
+                  <button
+                    key={agentId}
+                    onClick={() => switchAgent(agentId)}
+                    className={`
+                      px-3 py-1 rounded-t text-sm flex items-center gap-1
+                      transition-colors
+                      ${isActive 
+                        ? 'bg-stone-900 text-parchment-200 border-t border-x border-stone-600' 
+                        : 'bg-stone-800/50 text-parchment-400 hover:text-parchment-200'}
+                    `}
+                  >
+                    <span>{config.emoji}</span>
+                    <span className="hidden sm:inline">{config.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right: Controls */}
+          <div className="flex items-center gap-2">
+            {/* Connection status */}
+            <div className={`
+              flex items-center gap-1 text-xs px-2 py-1 rounded
+              ${isConnected ? 'bg-green-900/50 text-green-400' : 'bg-red-900/50 text-red-400'}
+            `}>
+              <Circle size={8} fill={isConnected ? '#4ade80' : '#f87171'} />
+              <span>{isConnected ? 'Connected' : 'Disconnected'}</span>
+            </div>
+
+            {/* Processing indicator */}
+            {isProcessing && (
+              <div className="flex items-center gap-1 text-xs text-arcane-400">
+                <div className="w-2 h-2 rounded-full bg-arcane-400 animate-pulse" />
+                <span>Processing...</span>
+              </div>
+            )}
+
+            {/* Permission pending indicator */}
+            {pendingPermission && (
+              <div className="flex items-center gap-1 text-xs text-amber-400">
+                <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                <span>Permission needed</span>
+              </div>
+            )}
+
+            {/* Window controls */}
+            <button
+              onClick={() => setIsMinimized(!isMinimized)}
+              className="p-1 hover:bg-stone-700 rounded transition-colors text-parchment-400 hover:text-parchment-200"
+              title={isMinimized ? 'Expand' : 'Minimize'}
+            >
+              {isMinimized ? <Maximize2 size={16} /> : <Minimize2 size={16} />}
+            </button>
+            <button
+              onClick={() => setIsMaximized(!isMaximized)}
+              className="p-1 hover:bg-stone-700 rounded transition-colors text-parchment-400 hover:text-parchment-200"
+              title={isMaximized ? 'Restore' : 'Maximize'}
+            >
+              <Maximize2 size={16} />
+            </button>
+          </div>
+        </div>
+
+        {/* Terminal Content */}
+        <AnimatePresence>
+          {!isMinimized && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: isMaximized ? 'calc(100% - 48px)' : height - 48, opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden"
+            >
+              <Terminal
+                activeAgent={activeAgent}
+                messages={messages}
+                isConnected={isConnected}
+                isProcessing={isProcessing}
+                mode={terminalMode}
+                onInput={sendMessage}
+                onRawInput={sendRawInput}
+                onResize={resizeTerminal}
+                onPtyOutput={onPtyOutput}
+                onCancel={cancelProcessing}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+    </>
   );
 }
 
