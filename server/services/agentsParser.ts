@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import yaml from 'yaml';
+import { getConfigPaths } from '../utils/configPath.js';
 
 // Agent definition from AGENTS.md
 export interface AgentDefinition {
@@ -103,12 +104,13 @@ export async function parseAgentsFile(filePath: string): Promise<Map<string, Age
 
 /**
  * Get the path to AGENTS.md file
- * Tries parent repo config first, falls back to example config
+ * Tries parent repo .stk-config first, falls back to example config
  */
-export function getAgentsFilePath(basePath: string): { parentPath: string; examplePath: string } {
+export function getAgentsFilePath(): { parentPath: string; examplePath: string } {
+  const { parentPath, examplePath } = getConfigPaths();
   return {
-    parentPath: path.resolve(basePath, '../../stormthekeep/AGENTS.md'),
-    examplePath: path.resolve(basePath, '../example-config/AGENTS.md'),
+    parentPath: path.join(parentPath, 'AGENTS.md'),
+    examplePath: path.join(examplePath, 'AGENTS.md'),
   };
 }
 
@@ -116,8 +118,8 @@ export function getAgentsFilePath(basePath: string): { parentPath: string; examp
  * Load agent definitions from AGENTS.md
  * Returns a map of agentId -> AgentDefinition
  */
-export async function loadAgentDefinitions(basePath: string): Promise<Map<string, AgentDefinition>> {
-  const { parentPath, examplePath } = getAgentsFilePath(basePath);
+export async function loadAgentDefinitions(): Promise<Map<string, AgentDefinition>> {
+  const { parentPath, examplePath } = getAgentsFilePath();
   
   // Try parent repo first
   try {

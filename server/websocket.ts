@@ -2,8 +2,6 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { Server } from 'http';
 import { loadAgentDefinitions, agentDefinitionsToObject } from './services/agentsParser.js';
 import { copilotBridge, type AgentId, type PermissionRequest } from './services/copilotBridge.js';
-import path from 'path';
-import { fileURLToPath } from 'url';
 
 // PTY manager type for type safety
 type PTYManagerType = typeof import('./services/ptyManager.js').ptyManager;
@@ -15,9 +13,6 @@ type PTYManagerType = typeof import('./services/ptyManager.js').ptyManager;
 //       node-pty remains a dependency intentionally for planned PTY support.
 const ptyManager: PTYManagerType | null = null;
 console.log('ℹ️ PTY mode currently disabled due to node-pty Windows AttachConsole issues - using ACP mode for Copilot integration');
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 // Terminal mode - PTY provides true CLI experience, ACP is for structured AI chat
 type TerminalMode = 'pty' | 'acp';
@@ -172,7 +167,7 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
   console.log('🔌 Initializing WebSocket server for CLI (PTY + ACP modes)...');
   
   // Load agent definitions
-  const agentDefinitions = await loadAgentDefinitions(__dirname);
+  const agentDefinitions = await loadAgentDefinitions();
   copilotBridge.setAgentDefinitions(agentDefinitions);
   
   // Check Copilot availability

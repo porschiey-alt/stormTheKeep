@@ -1,13 +1,10 @@
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import fs from 'fs/promises';
 import { createServer } from 'http';
 import { initWebSocket } from './websocket.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { getConfigPaths, resolveConfigPath } from './utils/configPath.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -19,28 +16,10 @@ const server = createServer(app);
 app.use(cors());
 app.use(express.json());
 
-// Path to parent repo's stormthekeep config directory
-const getConfigPath = () => {
-  // First try parent repo path (when used as submodule)
-  const parentPath = path.resolve(__dirname, '../../stormthekeep');
-  // Fallback to example config for development
-  const examplePath = path.resolve(__dirname, '../example-config');
-  return { parentPath, examplePath };
-};
-
 // GET /api/config - Load main configuration
 app.get('/api/config', async (_req, res) => {
-  const { parentPath, examplePath } = getConfigPath();
-  
   try {
-    let configPath = path.join(parentPath, 'config.json');
-    
-    try {
-      await fs.access(configPath);
-    } catch {
-      configPath = path.join(examplePath, 'config.json');
-    }
-
+    const configPath = await resolveConfigPath('config.json');
     const configData = await fs.readFile(configPath, 'utf-8');
     const config = JSON.parse(configData);
     
@@ -56,16 +35,8 @@ app.get('/api/config', async (_req, res) => {
 
 // GET /api/quests - Load all quests
 app.get('/api/quests', async (_req, res) => {
-  const { parentPath, examplePath } = getConfigPath();
-  
   try {
-    let questsPath = path.join(parentPath, 'quests');
-    
-    try {
-      await fs.access(questsPath);
-    } catch {
-      questsPath = path.join(examplePath, 'quests');
-    }
+    const questsPath = await resolveConfigPath('quests');
 
     const quests: unknown[] = [];
     const agentDirs = await fs.readdir(questsPath);
@@ -142,14 +113,16 @@ app.get('/api/health', (_req, res) => {
 
 // Start server with WebSocket support
 async function startServer() {
+  const { parentPath, examplePath } = getConfigPaths();
+  
   // Initialize WebSocket server for CLI
   await initWebSocket(server);
   
   server.listen(PORT, () => {
     console.log(`⚔️  Storm the Keep server running on http://localhost:${PORT}`);
     console.log(`🔌 WebSocket CLI available at ws://localhost:${PORT}/ws/cli`);
-    console.log(`📁 Looking for config in: ${path.resolve(__dirname, '../stormthekeep')}`);
-    console.log(`📁 Fallback to example: ${path.resolve(__dirname, '../example-config')}`);
+    console.log(`📁 Looking for config in: ${parentPath}`);
+    console.log(`📁 Fallback to example: ${examplePath}`);
   });
 }
 

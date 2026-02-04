@@ -1,37 +1,14 @@
 import { Router } from 'express';
 import fs from 'fs/promises';
 import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { resolveConfigPath } from '../utils/configPath.js';
 
 export const configRouter = Router();
 
-// Path to parent repo's stormthekeep config directory
-const getConfigPath = () => {
-  // First try parent repo path (when used as submodule)
-  const parentPath = path.resolve(__dirname, '../../../stormthekeep');
-  // Fallback to example config for development
-  const examplePath = path.resolve(__dirname, '../../example-config');
-  return { parentPath, examplePath };
-};
-
 // GET /api/config - Load main configuration
 configRouter.get('/', async (_req, res) => {
-  const { parentPath, examplePath } = getConfigPath();
-  
   try {
-    // Try parent repo first
-    let configPath = path.join(parentPath, 'config.json');
-    
-    try {
-      await fs.access(configPath);
-    } catch {
-      // Fall back to example config
-      configPath = path.join(examplePath, 'config.json');
-    }
-
+    const configPath = await resolveConfigPath('config.json');
     const configData = await fs.readFile(configPath, 'utf-8');
     const config = JSON.parse(configData);
     
@@ -47,16 +24,8 @@ configRouter.get('/', async (_req, res) => {
 
 // GET /api/quests - Load all quests
 configRouter.get('/quests', async (_req, res) => {
-  const { parentPath, examplePath } = getConfigPath();
-  
   try {
-    let questsPath = path.join(parentPath, 'quests');
-    
-    try {
-      await fs.access(questsPath);
-    } catch {
-      questsPath = path.join(examplePath, 'quests');
-    }
+    const questsPath = await resolveConfigPath('quests');
 
     const quests: unknown[] = [];
     const agentDirs = await fs.readdir(questsPath);

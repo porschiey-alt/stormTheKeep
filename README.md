@@ -4,6 +4,29 @@ A gamified developer onboarding experience that teaches new team members about y
 
 ![Storm the Keep Banner](./public/assets/banner-placeholder.png)
 
+## 📥 Install into Your Repo!
+
+Get Storm the Keep running in your repository in two simple steps:
+
+1. **Add Storm the Keep** — Install as a git submodule (recommended) or download as a directory
+   ```bash
+   git submodule add https://github.com/gaming-microsoft/stormthekeep.git stormthekeep
+   ```
+   👉 [Full Installation Guide](./docs/INSTALLATION.md)
+
+2. **Define Agents & Quests** — Create your `.stk-config/` directory with agents and quests
+   ```
+   your-repo/
+   ├── stormthekeep/       # The app (git submodule)
+   └── .stk-config/        # Your configuration
+       ├── config.json     # Repository metadata
+       ├── AGENTS.md       # AI agent personalities
+       └── quests/         # Onboarding quests
+   ```
+   👉 [Configuration Guide](./docs/CONFIGURATION.md)
+
+---
+
 ## 🎮 Overview
 
 Storm the Keep transforms the daunting task of learning a new codebase into an engaging adventure. New developers ("players") complete quests to learn about the repository while unlocking AI agent "party members" who assist them in their development journey.
@@ -44,7 +67,7 @@ To add Storm the Keep to your repository:
 
 ```bash
 # Add as a git submodule
-git submodule add https://github.com/your-org/stormTheKeep.git stormTheKeep
+git submodule add https://github.com/gaming-microsoft/stormthekeep.git stormthekeep
 
 # Initialize and update
 git submodule init
@@ -53,12 +76,13 @@ git submodule update
 
 ## 🔧 Configuration
 
-Create a `stormthekeep` directory in your repository root with the following structure:
+Create a `.stk-config` directory in your repository root with the following structure:
 
 ```
 your-repo/
-├── stormthekeep/           # Configuration directory
+├── .stk-config/            # Configuration directory
 │   ├── config.json         # Main configuration
+│   ├── AGENTS.md           # Agent definitions (optional)
 │   └── quests/             # Quest definitions
 │       ├── lorekeeper/     # Quests for The Lorekeeper
 │       │   ├── 01-welcome.json
@@ -67,7 +91,7 @@ your-repo/
 │       ├── boredguy/       # Quests for The Bored Guy
 │       ├── protege/        # Quests for The Protégé
 │       └── wizard/         # Quests for The Wizard
-└── stormTheKeep/           # This app (git submodule)
+└── stormthekeep/           # This app (git submodule)
 ```
 
 ### config.json
@@ -226,7 +250,7 @@ Combine multiple checks:
 ## 🎨 Customization
 
 ### Custom Agent Portraits
-Place custom images in `stormthekeep/assets/agents/`:
+Place custom images in `.stk-config/assets/agents/`:
 - `lorekeeper.png`
 - `blacksmith.png`
 - `boredguy.png`
@@ -234,7 +258,7 @@ Place custom images in `stormthekeep/assets/agents/`:
 - `wizard.png`
 
 ### Custom Theme
-Add a `stormthekeep/assets/custom-theme.css` file to override styles.
+Add a `.stk-config/assets/custom-theme.css` file to override styles.
 
 ## 🏗️ Development
 

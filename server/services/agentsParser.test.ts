@@ -211,16 +211,15 @@ name: Lorekeeper
 
   describe('getAgentsFilePath', () => {
     it('should return both parent and example paths', () => {
-      const result = getAgentsFilePath('/base/path');
+      const result = getAgentsFilePath();
 
       expect(result.parentPath).toBeDefined();
       expect(result.examplePath).toBeDefined();
     });
 
-    it('should resolve paths relative to base path', () => {
-      const result = getAgentsFilePath('/project/server');
+    it('should resolve paths with AGENTS.md', () => {
+      const result = getAgentsFilePath();
 
-      expect(result.parentPath).toContain('stormthekeep');
       expect(result.parentPath).toContain('AGENTS.md');
       expect(result.examplePath).toContain('example-config');
       expect(result.examplePath).toContain('AGENTS.md');
@@ -256,7 +255,7 @@ name: Lorekeeper
       mockedFs.access.mockResolvedValue(undefined);
       mockedFs.readFile.mockResolvedValue(singleAgentContent);
 
-      await loadAgentDefinitions('/base');
+      await loadAgentDefinitions();
 
       // Should have tried to access the parent path
       expect(mockedFs.access).toHaveBeenCalled();
@@ -266,7 +265,7 @@ name: Lorekeeper
       mockedFs.access.mockRejectedValue(new Error('ENOENT'));
       mockedFs.readFile.mockResolvedValue(singleAgentContent);
 
-      await loadAgentDefinitions('/base');
+      await loadAgentDefinitions();
 
       // Should still return agents from example config
       expect(mockedFs.readFile).toHaveBeenCalled();
