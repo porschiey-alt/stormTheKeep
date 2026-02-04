@@ -8,7 +8,8 @@ import { useConfigStore } from '@/stores/configStore';
 export default function SettingsScreen() {
   const { player, ui, toggleSound, toggleAnimations, resetProgress, openDialog, closeDialog } = useGameStore();
   const { config } = useConfigStore();
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  // Reserved for future reset confirmation UI
+  const [_showResetConfirm, _setShowResetConfirm] = useState(false);
 
   const handleReset = () => {
     openDialog({

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import type { StormTheKeepConfig, DEFAULT_CONFIG } from '@/types/config';
+import type { StormTheKeepConfig } from '@/types/config';
 import type { Quest } from '@/types/quest';
-import type { Agent, AgentId, DEFAULT_AGENTS } from '@/types/agent';
+import type { Agent, AgentId } from '@/types/agent';
 
 interface ConfigStore {
   // State
@@ -101,23 +101,6 @@ const defaultAgents: Record<AgentId, Agent> = {
       { id: 'orchestrate', name: 'Orchestrate Party', description: 'Coordinates all party members for complex tasks', unlockLevel: 2 },
       { id: 'transform', name: 'Transform Workflow', description: 'Adapts RPI to work with the entire party', unlockLevel: 3 },
     ],
-  },
-};
-
-const defaultConfig: StormTheKeepConfig = {
-  repo: {
-    name: 'Unknown Repository',
-    description: 'A mysterious codebase awaits your exploration...',
-    welcomeMessage: 'Welcome, brave developer! Your journey begins here.',
-    techStack: [],
-  },
-  progression: {
-    questsPerAgent: 5,
-    allowSkip: false,
-    showLockedQuests: true,
-  },
-  aiIntegration: {
-    provider: 'none',
   },
 };
 

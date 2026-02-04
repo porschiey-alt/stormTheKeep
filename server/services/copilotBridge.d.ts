@@ -51,6 +51,11 @@ export declare class CopilotBridge extends EventEmitter {
      */
     private simulateResponse;
     /**
+     * Initialize ACP session for an agent (pre-warms the connection)
+     * Call this on page load to reduce first message latency
+     */
+    initializeSession(agentId: AgentId): Promise<boolean>;
+    /**
      * Cancel any ongoing processing for an agent
      */
     cancelProcessing(agentId: AgentId): void;

@@ -25,7 +25,7 @@ export default function AgentScreen() {
   const typedAgentId = agentId as AgentId;
   const agent = allAgents.find(a => a.id === typedAgentId);
   // agentConfig available if needed for future customization from AGENTS.md
-  const _agentConfig = agents[typedAgentId];
+  void agents[typedAgentId];
 
   // If agent is not unlocked, redirect to home
   if (!agent?.isUnlocked) {
