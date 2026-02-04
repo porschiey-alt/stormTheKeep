@@ -286,11 +286,8 @@ export function useCLI(): UseCLIReturn {
       case 'agent-switched': {
         const payload = message.payload as { agentId: AgentId };
         setActiveAgent(payload.agentId);
-        addMessage(payload.agentId, {
-          type: 'system',
-          content: `🔄 Switched to ${getAgentDisplayName(payload.agentId)}`,
-          agentId: payload.agentId,
-        });
+        // Don't add "Switched to" messages - each agent has their own terminal
+        // so the context is already clear from the UI
         break;
       }
 
@@ -637,17 +634,6 @@ export function useCLI(): UseCLIReturn {
     resizeTerminal,
     onPtyOutput,
   };
-}
-
-function getAgentDisplayName(agentId: AgentId): string {
-  const names: Record<AgentId, string> = {
-    lorekeeper: 'The Lorekeeper 📚',
-    blacksmith: 'The Blacksmith 🔨',
-    boredguy: 'The Bored Guy 😴',
-    protege: 'The Protégé 🌟',
-    wizard: 'The Wizard 🧙',
-  };
-  return names[agentId] || agentId;
 }
 
 export default useCLI;

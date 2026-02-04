@@ -58,6 +58,7 @@ export function Terminal({
   const lastAgentRef = useRef<AgentId | null>(null);
   const hasWrittenInitialPromptRef = useRef<boolean>(false);
   const lastThoughtRef = useRef<string>('');
+  const animationAbortRef = useRef<AbortController | null>(null);
 
   // Initialize terminal
   useEffect(() => {
@@ -227,6 +228,7 @@ export function Terminal({
   const CHAR_DELAY = 5;
 
   // Animate text output line by line - returns a promise that resolves when complete
+  // Supports cancellation via animationAbortRef
   const animateText = useCallback(async (text: string, onComplete?: () => void) => {
     const term = xtermRef.current;
     if (!term) {
@@ -234,14 +236,27 @@ export function Terminal({
       return;
     }
 
+    // Create abort controller for this animation
+    const abortController = new AbortController();
+    animationAbortRef.current = abortController;
+
     const lines = text.split('\n');
 
     for (let i = 0; i < lines.length; i++) {
+      // Check if animation was cancelled (agent switched)
+      if (abortController.signal.aborted) {
+        return;
+      }
+      
       const line = lines[i];
       const charDelay = Math.min(CHAR_DELAY, LINE_REVEAL_TIME / Math.max(line.length, 1));
       
       // Write each character with delay
       for (let j = 0; j < line.length; j++) {
+        // Check if animation was cancelled
+        if (abortController.signal.aborted) {
+          return;
+        }
         term.write(line[j]);
         if (charDelay > 0) {
           await new Promise(resolve => setTimeout(resolve, charDelay));
@@ -254,6 +269,7 @@ export function Terminal({
       }
     }
     
+    animationAbortRef.current = null;
     onComplete?.();
   }, []);
 
@@ -436,7 +452,7 @@ export function Terminal({
     return () => resizeObserver.disconnect();
   }, [terminalReady, mode, onResize]);
 
-  // Handle agent change - clear and show welcome
+  // Handle agent change - clear and show welcome with history
   useEffect(() => {
     const term = xtermRef.current;
     if (!term || !activeAgent || !terminalReady) return;
@@ -444,6 +460,18 @@ export function Terminal({
     // Only reset when agent actually changes
     if (lastAgentRef.current === activeAgent) return;
     lastAgentRef.current = activeAgent;
+
+    // Cancel any ongoing animations from previous agent
+    if (animationAbortRef.current) {
+      animationAbortRef.current.abort();
+      animationAbortRef.current = null;
+    }
+    
+    // Stop spinner if running
+    if (spinnerIntervalRef.current) {
+      clearInterval(spinnerIntervalRef.current);
+      spinnerIntervalRef.current = null;
+    }
 
     // Clear terminal
     term.clear();
@@ -457,7 +485,46 @@ export function Terminal({
       term.writeln(`\x1b[32m✓ Connected to ${agentTheme.name}\x1b[0m - Type /help for commands`);
     }
     
-    // Reset message count to current - we'll only show NEW messages after this
+    // Re-display existing messages for this agent (preserves history when switching)
+    for (const msg of messages) {
+      switch (msg.type) {
+        case 'user':
+          // Show user input with prompt
+          term.write('\r\n');
+          term.write(`\x1b[38;2;${hexToRgb(agentTheme.color)}m${agentTheme.emoji} ${agentTheme.name}\x1b[0m > `);
+          term.write(msg.content);
+          break;
+        case 'agent':
+          // Agent response
+          term.write('\r\n');
+          const formattedContent = containsMarkdown(msg.content)
+            ? markdownToAnsi(msg.content)
+            : msg.content;
+          const lines = formattedContent.split('\n');
+          for (let i = 0; i < lines.length; i++) {
+            term.write(lines[i]);
+            if (i < lines.length - 1) {
+              term.write('\r\n');
+            }
+          }
+          break;
+        case 'system':
+          // System messages in cyan
+          term.write('\r\n');
+          const formattedSystem = containsMarkdown(msg.content)
+            ? markdownToAnsi(msg.content)
+            : msg.content;
+          term.write(`\x1b[36m${formattedSystem}\x1b[0m`);
+          break;
+        case 'error':
+          // Error messages in red
+          term.write('\r\n');
+          term.write(`\x1b[31m${msg.content}\x1b[0m`);
+          break;
+      }
+    }
+    
+    // Update message count to current - we'll only show NEW messages after this
     lastMessageCountRef.current = messages.length;
     
     // Write initial prompt

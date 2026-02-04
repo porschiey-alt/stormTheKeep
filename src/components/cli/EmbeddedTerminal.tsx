@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Circle } from 'lucide-react';
 import { useCLI } from '@/hooks/useCLI';
-import { usePendingPermission } from '@/stores/cliStore';
+import { usePendingPermission, useAgentMessages } from '@/stores/cliStore';
 import { Terminal } from './Terminal';
 import PermissionDialog from './PermissionDialog';
 import type { AgentId } from '@/types/agent';
@@ -30,7 +30,6 @@ export function EmbeddedTerminal({ agentId, className = '' }: EmbeddedTerminalPr
     isConnected,
     isProcessing,
     activeAgent,
-    messages,
     currentThought,
     terminalMode,
     sendMessage,
@@ -42,6 +41,10 @@ export function EmbeddedTerminal({ agentId, className = '' }: EmbeddedTerminalPr
     respondToPermission,
   } = useCLI();
 
+  // Get messages directly for this specific agent (not activeAgent)
+  // This ensures each terminal shows its own agent's messages
+  const messages = useAgentMessages(agentId);
+  
   // Get pending permission from store
   const pendingPermission = usePendingPermission();
 
