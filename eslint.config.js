@@ -22,6 +22,7 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'warn',
       'no-case-declarations': 'warn',
       'prefer-const': 'warn',
+      'no-control-regex': 'off',
     },
   }
 );
