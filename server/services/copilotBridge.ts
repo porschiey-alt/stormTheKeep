@@ -8,6 +8,59 @@ import type { AgentDefinition } from './agentsParser.js';
 export type AgentId = 'lorekeeper' | 'blacksmith' | 'boredguy' | 'protege' | 'wizard';
 
 /**
+ * Agent permissions for the Copilot bridge
+ * Controls what actions an agent is allowed to perform
+ * NOTE: These must match the permissions defined in src/types/agent.ts
+ */
+export interface AgentPermissions {
+  /** Can the agent edit/write code files */
+  canEditCode: boolean;
+  /** Can the agent run shell commands */
+  canRunCommands: boolean;
+}
+
+/**
+ * Default agent permissions
+ * - Lorekeeper: Cannot edit code or run commands (research only)
+ * - Blacksmith: Cannot edit code but CAN run commands (for PR workflows)
+ * - Others: Full permissions
+ */
+const AGENT_PERMISSIONS: Record<AgentId, AgentPermissions> = {
+  lorekeeper: { canEditCode: false, canRunCommands: false },
+  blacksmith: { canEditCode: false, canRunCommands: true },
+  boredguy: { canEditCode: true, canRunCommands: true },
+  protege: { canEditCode: true, canRunCommands: true },
+  wizard: { canEditCode: true, canRunCommands: true },
+};
+
+/**
+ * Character-appropriate denial messages for when an agent cannot perform an action
+ * These maintain the RPG fantasy theme and explain why the action was refused
+ */
+const AGENT_DENIAL_MESSAGES: Record<AgentId, { codeEdit: string; command: string }> = {
+  lorekeeper: {
+    codeEdit: `*adjusts spectacles and steps back*\n\nAh, I'm far too fragile for that sort of work, adventurer. These old hands are meant for turning pages, not forging code.\n\nBesides, my role is to *teach* you, not to do it for you. Knowledge is most valuable when earned through practice!\n\nOnce you've mastered the art yourself, I'm certain the other party members we unlock would be more than willing to help with the heavy lifting. The Bored Guy, in particular, seems to *enjoy* that sort of tedious work...`,
+    command: `*clutches tome protectively*\n\nRun commands? Oh my, no no no. I haven't left this library in centuries, and I certainly won't be venturing into the terminal now.\n\nMy expertise lies in explaining the ancient texts, not executing them. Perhaps one of the more... *adventurous* party members could assist you with such matters?`,
+  },
+  blacksmith: {
+    codeEdit: `*sets down hammer with a heavy clang*\n\nHold there, adventurer. I forge *pull requests*, not the code itself. That's not my craft.\n\nBring me code that's already been smithed by you or another party member, and I'll help you temper it for review. I'll ensure it's battle-tested with proper tests and ready for the fires of production.\n\nBut the actual writing? That's a job for the Bored Guy, the Protégé, or perhaps even the Wizard himself.`,
+    command: ``, // Blacksmith CAN run commands, this shouldn't be used
+  },
+  boredguy: {
+    codeEdit: ``, // Boredguy CAN edit code
+    command: ``, // Boredguy CAN run commands
+  },
+  protege: {
+    codeEdit: ``, // Protege CAN edit code
+    command: ``, // Protege CAN run commands
+  },
+  wizard: {
+    codeEdit: ``, // Wizard CAN edit code
+    command: ``, // Wizard CAN run commands
+  },
+};
+
+/**
  * ACP Permission Option
  */
 export interface PermissionOption {
@@ -93,6 +146,55 @@ export class CopilotBridge extends EventEmitter {
     this.workingDirectory = options.workingDirectory || process.cwd();
     this.permissionTimeoutMs = options.permissionTimeoutMs || DEFAULT_PERMISSION_TIMEOUT_MS;
     console.log(`🔧 CopilotBridge instance ${this.instanceId} created`);
+  }
+
+  /**
+   * Get agent permissions from AGENT_PERMISSIONS constant
+   */
+  private getAgentPermissions(agentId: AgentId): AgentPermissions {
+    return AGENT_PERMISSIONS[agentId] ?? { canEditCode: true, canRunCommands: true };
+  }
+
+  /**
+   * Check if an agent is allowed to perform a specific permission type
+   */
+  private isPermissionAllowed(agentId: AgentId, permissionType: PermissionRequest['type']): boolean {
+    const permissions = this.getAgentPermissions(agentId);
+    
+    switch (permissionType) {
+      case 'file_write':
+        return permissions.canEditCode;
+      case 'shell_command':
+        return permissions.canRunCommands;
+      case 'file_read':
+        // File reads are always allowed (for research)
+        return true;
+      case 'mcp_tool':
+      case 'unknown':
+        // For unknown/MCP tools, allow if agent has any editing capability
+        return permissions.canEditCode || permissions.canRunCommands;
+      default:
+        return true;
+    }
+  }
+
+  /**
+   * Get a character-appropriate denial message for when an agent cannot perform an action
+   */
+  private getDenialMessage(agentId: AgentId, permissionType: PermissionRequest['type']): string {
+    const messages = AGENT_DENIAL_MESSAGES[agentId];
+    if (!messages) {
+      return `This agent cannot perform ${permissionType} actions.`;
+    }
+    
+    if (permissionType === 'file_write') {
+      return messages.codeEdit || `This agent cannot edit code files.`;
+    } else if (permissionType === 'shell_command') {
+      return messages.command || `This agent cannot run shell commands.`;
+    }
+    
+    // Default message for other types
+    return `This agent cannot perform this type of action.`;
   }
 
   /**
@@ -354,6 +456,32 @@ export class CopilotBridge extends EventEmitter {
         console.log(`   Command: ${permissionRequest.command || 'N/A'}`);
         console.log(`   Path: ${permissionRequest.path || 'N/A'}`);
         console.log(`   Options: ${params.options?.map(o => o.name).join(', ')}`);
+
+        // Check if agent has permission for this action
+        if (!this.isPermissionAllowed(session.agentId, permissionRequest.type)) {
+          console.log(`🚫 Permission DENIED for ${session.agentId}: ${permissionRequest.type} is not allowed`);
+          
+          // Get the character-appropriate denial message
+          const denialMessage = this.getDenialMessage(session.agentId, permissionRequest.type);
+          
+          // Stream the denial message to the terminal so the user sees feedback
+          if (session.onChunkCallback) {
+            session.onChunkCallback('\n' + denialMessage + '\n');
+          }
+          
+          // Emit a denied event for the frontend (for additional UI handling if needed)
+          this.emit('permission-denied', {
+            id: permissionRequest.id,
+            agentId: session.agentId,
+            type: permissionRequest.type,
+            description: permissionRequest.description,
+            reason: denialMessage,
+            timestamp: new Date(),
+          });
+          
+          // Auto-deny by returning cancelled outcome
+          return { outcome: { outcome: 'cancelled' } };
+        }
 
         // Create a promise that will be resolved when user responds
         return new Promise((resolve) => {

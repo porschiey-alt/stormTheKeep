@@ -1,3 +1,4 @@
+
 import { Routes, Route } from 'react-router-dom';
 import { useGameStore } from '@/stores/gameStore';
 import { useConfigLoader } from '@/hooks/useConfigLoader';

@@ -1,6 +1,17 @@
 // Agent types
 export type AgentId = 'lorekeeper' | 'blacksmith' | 'boredguy' | 'protege' | 'wizard';
 
+/**
+ * Agent permissions for the Copilot bridge
+ * Controls what actions an agent is allowed to perform
+ */
+export interface AgentPermissions {
+  /** Can the agent edit/write code files */
+  canEditCode: boolean;
+  /** Can the agent run shell commands */
+  canRunCommands: boolean;
+}
+
 export interface Agent {
   id: AgentId;
   name: string;
@@ -10,6 +21,8 @@ export interface Agent {
   unlockMessage: string;
   rpiPhase: 'research' | 'plan' | 'implement' | 'all';
   roocodeMode?: string;
+  /** Permissions for what this agent can do via the Copilot bridge */
+  permissions: AgentPermissions;
   abilities: AgentAbility[];
 }
 
@@ -38,6 +51,7 @@ export const DEFAULT_AGENTS: Record<AgentId, Agent> = {
     unlockMessage: 'The Lorekeeper emerges from the shadows, ancient tome in hand. "Ah, a new seeker of knowledge! Let me guide you through the mysteries of this realm..."',
     rpiPhase: 'research',
     roocodeMode: 'ask',
+    permissions: { canEditCode: false, canRunCommands: false },
     abilities: [
       { id: 'explain', name: 'Explain Code', description: 'Explains what code does and why', unlockLevel: 1 },
       { id: 'connections', name: 'Show Connections', description: 'Reveals how code pieces connect', unlockLevel: 2 },
@@ -53,6 +67,7 @@ export const DEFAULT_AGENTS: Record<AgentId, Agent> = {
     unlockMessage: 'The Blacksmith looks up from the forge, hammer still glowing. "Ready to temper your code in the fires of review? Let\'s make it production-ready!"',
     rpiPhase: 'implement',
     roocodeMode: 'code',
+    permissions: { canEditCode: false, canRunCommands: true },
     abilities: [
       { id: 'pr-create', name: 'Create PR', description: 'Helps create well-structured pull requests', unlockLevel: 1 },
       { id: 'test-forge', name: 'Forge Tests', description: 'Ensures code has proper test coverage', unlockLevel: 2 },
@@ -68,6 +83,7 @@ export const DEFAULT_AGENTS: Record<AgentId, Agent> = {
     unlockMessage: 'The Bored Guy yawns and stretches. "Oh, you have repetitive work? Finally, something to do! I live for the mundane..."',
     rpiPhase: 'implement',
     roocodeMode: 'code',
+    permissions: { canEditCode: true, canRunCommands: true },
     abilities: [
       { id: 'unit-tests', name: 'Write Unit Tests', description: 'Creates comprehensive unit tests', unlockLevel: 1 },
       { id: 'scaffold', name: 'Scaffold Code', description: 'Generates boilerplate and scaffolding', unlockLevel: 2 },
@@ -83,6 +99,7 @@ export const DEFAULT_AGENTS: Record<AgentId, Agent> = {
     unlockMessage: 'The Protégé bounds up eagerly. "I\'ve been watching and learning! Now I\'m ready to help with bigger tasks. Just point me in the right direction!"',
     rpiPhase: 'all',
     roocodeMode: 'code',
+    permissions: { canEditCode: true, canRunCommands: true },
     abilities: [
       { id: 'feature-impl', name: 'Implement Feature', description: 'Implements full features from specs', unlockLevel: 1 },
       { id: 'delegate', name: 'Delegate Tasks', description: 'Knows when to ask other party members for help', unlockLevel: 2 },
@@ -98,6 +115,7 @@ export const DEFAULT_AGENTS: Record<AgentId, Agent> = {
     unlockMessage: 'The Lorekeeper\'s eyes begin to glow as ancient power swirls around him. "You\'ve grown strong, adventurer. Now, let me reveal my true form... Together, we shall orchestrate greatness!"',
     rpiPhase: 'all',
     roocodeMode: 'architect',
+    permissions: { canEditCode: true, canRunCommands: true },
     abilities: [
       { id: 'architect', name: 'Design Architecture', description: 'Plans system architecture and design', unlockLevel: 1 },
       { id: 'orchestrate', name: 'Orchestrate Party', description: 'Coordinates all party members for complex tasks', unlockLevel: 2 },
