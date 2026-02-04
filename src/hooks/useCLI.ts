@@ -1,7 +1,7 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import { useCLIStore } from '@/stores/cliStore';
 import type { AgentId } from '@/types/agent';
-import type { AgentDefinition } from '@/types/cli';
+import type { AgentDefinition, PermissionRequest } from '@/types/cli';
 
 // WebSocket URL - uses same host as the page
 const getWebSocketUrl = () => {
@@ -16,6 +16,9 @@ const INITIAL_RECONNECT_DELAY = 1000; // 1 second
 const MAX_RECONNECT_DELAY = 10000; // 10 seconds
 const RECONNECT_BACKOFF_MULTIPLIER = 1.5;
 
+// Terminal modes
+export type TerminalMode = 'pty' | 'acp';
+
 // Shared WebSocket state (singleton to survive React StrictMode remounts)
 let sharedWs: WebSocket | null = null;
 let sharedConnecting = false;
@@ -23,34 +26,51 @@ let sharedReconnectTimeout: NodeJS.Timeout | null = null;
 let sharedReconnectDelay = INITIAL_RECONNECT_DELAY;
 let sharedSessionsInitialized = new Set<AgentId>();
 let sharedMessageHandler: ((message: { type: string; payload: unknown }) => void) | null = null;
+let sharedPtyOutputCallbacks: Set<(data: string) => void> = new Set();
 
 interface UseCLIReturn {
   isConnected: boolean;
   isProcessing: boolean;
   activeAgent: AgentId | null;
   messages: Array<{ id: string; type: string; content: string; timestamp: Date }>;
+  pendingPermission: PermissionRequest | null;
+  currentThought: string;
+  terminalMode: TerminalMode;
+  modesAvailable: { pty: boolean; acp: boolean };
   sendMessage: (content: string) => void;
+  sendRawInput: (data: string) => void;
   switchAgent: (agentId: AgentId) => void;
+  setMode: (mode: TerminalMode) => void;
   clearMessages: () => void;
   cancelProcessing: () => void;
   initializeSession: () => void;
+  respondToPermission: (outcome: 'approved' | 'approved_session' | 'denied' | 'cancelled', editedInput?: string) => void;
+  resizeTerminal: (cols: number, rows: number) => void;
+  onPtyOutput: (callback: (data: string) => void) => () => void;
 }
 
 export function useCLI(): UseCLIReturn {
   const responseBufferRef = useRef<string>('');
   const mountedRef = useRef<boolean>(true);
+  // Default to 'acp' mode since PTY has cross-platform issues (Windows AttachConsole errors)
+  const [terminalMode, setTerminalMode] = useState<TerminalMode>('acp');
+  const [modesAvailable, setModesAvailable] = useState<{ pty: boolean; acp: boolean }>({ pty: false, acp: false });
   
   const {
     activeAgent,
     sessions,
     isConnected,
     isProcessing,
+    pendingPermission,
+    currentThought,
     setActiveAgent,
     addMessage,
     clearMessages: clearStoreMessages,
     setConnected,
     setProcessing,
     setAgentDefinitions,
+    // Note: Using useCLIStore.getState().setPendingPermission directly in callbacks
+    // to avoid stale closures with the singleton WebSocket pattern
   } = useCLIStore();
 
   // Handle messages from server
@@ -60,18 +80,83 @@ export function useCLI(): UseCLIReturn {
         const payload = message.payload as {
           message: string;
           agentDefinitions: Record<string, AgentDefinition>;
+          mode: TerminalMode;
+          modesAvailable: { pty: boolean; acp: boolean };
         };
         setAgentDefinitions(payload.agentDefinitions as Partial<Record<AgentId, AgentDefinition>>);
+        
+        // Set initial mode and available modes
+        if (payload.mode) {
+          setTerminalMode(payload.mode);
+        }
+        if (payload.modesAvailable) {
+          setModesAvailable(payload.modesAvailable);
+        }
         
         // Add welcome message
         const agent = useCLIStore.getState().activeAgent;
         if (agent) {
+          const modeInfo = payload.mode === 'pty' 
+            ? 'PTY mode (full Copilot CLI). Use /mode to switch modes.'
+            : 'ACP mode (structured chat). Use /mode to switch modes.';
           addMessage(agent, {
             type: 'system',
-            content: '🔗 Connected to Storm the Keep CLI. Type /help for available commands.',
+            content: `🔗 Connected to Storm the Keep CLI - ${modeInfo}`,
             agentId: agent,
           });
         }
+        break;
+      }
+
+      case 'mode-changed': {
+        const payload = message.payload as { mode: TerminalMode };
+        setTerminalMode(payload.mode);
+        
+        const agent = useCLIStore.getState().activeAgent;
+        if (agent) {
+          addMessage(agent, {
+            type: 'system',
+            content: `🔄 Switched to ${payload.mode.toUpperCase()} mode`,
+            agentId: agent,
+          });
+        }
+        break;
+      }
+
+      case 'pty-output': {
+        // Raw PTY output - forward to callbacks for xterm
+        const payload = message.payload as { agentId: AgentId; data: string };
+        sharedPtyOutputCallbacks.forEach(callback => callback(payload.data));
+        break;
+      }
+
+      case 'pty-ready': {
+        const payload = message.payload as { agentId: AgentId };
+        console.log(`✅ PTY ready for ${payload.agentId}`);
+        sharedSessionsInitialized.add(payload.agentId);
+        break;
+      }
+
+      case 'pty-permission-prompt': {
+        // Copilot CLI is showing a permission prompt
+        const payload = message.payload as { agentId: AgentId; prompt: string };
+        console.log(`🔐 PTY permission prompt: ${payload.prompt}`);
+        // Create a permission request for the UI - use direct store access
+        useCLIStore.getState().setPendingPermission({
+          id: `pty-${Date.now()}`,
+          agentId: payload.agentId,
+          type: 'shell_command',
+          description: 'Copilot is asking for permission',
+          command: payload.prompt,
+          timestamp: new Date(),
+        });
+        break;
+      }
+
+      case 'pty-exit': {
+        const payload = message.payload as { agentId: AgentId; exitCode: number };
+        console.log(`🔌 PTY exited for ${payload.agentId} (code: ${payload.exitCode})`);
+        sharedSessionsInitialized.delete(payload.agentId);
         break;
       }
 
@@ -84,18 +169,16 @@ export function useCLI(): UseCLIReturn {
         };
         
         if (payload.isSystem) {
-          // System message - add directly and end processing
           addMessage(payload.agentId, {
             type: 'system',
             content: payload.content,
             agentId: payload.agentId,
           });
-          // System messages from builtin commands are complete, stop processing
           if (payload.isComplete) {
             setProcessing(false);
+            useCLIStore.getState().clearThought();
           }
         } else if (payload.isComplete) {
-          // Streaming complete - add buffered content as agent message
           if (responseBufferRef.current) {
             addMessage(payload.agentId, {
               type: 'agent',
@@ -105,35 +188,95 @@ export function useCLI(): UseCLIReturn {
             responseBufferRef.current = '';
           }
           setProcessing(false);
+          useCLIStore.getState().clearThought();
         } else {
-          // Streaming chunk - buffer it
           responseBufferRef.current += payload.content;
         }
         break;
       }
 
       case 'session-ready': {
-        // ACP session initialized and ready
-        const payload = message.payload as { agentId: AgentId };
-        // Ensure it's in the set (should already be, but just in case)
+        const payload = message.payload as { agentId: AgentId; mode?: TerminalMode };
         sharedSessionsInitialized.add(payload.agentId);
-        console.log(`✅ ACP session ready for ${payload.agentId}`);
+        console.log(`✅ Session ready for ${payload.agentId} (${payload.mode || 'unknown'} mode)`);
         addMessage(payload.agentId, {
           type: 'system',
-          content: '✨ AI session ready. Ask me anything!',
+          content: payload.mode === 'pty' 
+            ? '✨ Copilot CLI ready. Try /plugins list or ask anything!'
+            : '✨ AI session ready. Ask me anything!',
           agentId: payload.agentId,
         });
         break;
       }
 
       case 'session-error': {
-        // ACP session failed to initialize - allow retry
         const payload = message.payload as { agentId: AgentId; error: string };
         sharedSessionsInitialized.delete(payload.agentId);
-        console.error(`❌ ACP session error for ${payload.agentId}: ${payload.error}`);
+        console.error(`❌ Session error for ${payload.agentId}: ${payload.error}`);
         addMessage(payload.agentId, {
           type: 'error',
-          content: `⚠️ AI session failed: ${payload.error}. You can still use built-in commands.`,
+          content: `⚠️ Session failed: ${payload.error}`,
+          agentId: payload.agentId,
+        });
+        break;
+      }
+
+      case 'permission-request': {
+        const payload = message.payload as PermissionRequest;
+        console.log(`🔐 Permission request received: ${payload.type}`, payload);
+        
+        // Call store directly to ensure we're updating the actual store
+        // Not relying on the destructured setPendingPermission which might be stale
+        console.log('🔐 Store state BEFORE setPendingPermission:', useCLIStore.getState().pendingPermission);
+        useCLIStore.getState().setPendingPermission(payload);
+        console.log('🔐 Store state AFTER setPendingPermission:', useCLIStore.getState().pendingPermission);
+        
+        const agent = useCLIStore.getState().activeAgent;
+        if (agent) {
+          addMessage(agent, {
+            type: 'system',
+            content: `⚔️ Permission requested: ${payload.description}${payload.command ? `\n$ ${payload.command}` : ''}`,
+            agentId: agent,
+          });
+        }
+        break;
+      }
+
+      case 'permission-timeout': {
+        const payload = message.payload as { id: string; agentId: AgentId };
+        console.log(`⏰ Permission timeout: ${payload.id}`);
+        
+        const currentPermission = useCLIStore.getState().pendingPermission;
+        if (currentPermission?.id === payload.id) {
+          useCLIStore.getState().setPendingPermission(null);
+        }
+        
+        addMessage(payload.agentId, {
+          type: 'system',
+          content: '⏰ Permission request timed out',
+          agentId: payload.agentId,
+        });
+        break;
+      }
+
+      case 'thought-chunk': {
+        // Agent thought chunks - transient thinking text
+        const payload = message.payload as { agentId: AgentId; text: string };
+        useCLIStore.getState().setThoughtChunk(payload.text);
+        break;
+      }
+
+      case 'tool-start':
+      case 'tool-output':
+      case 'tool-end':
+        // Tool events are mostly handled via streaming output
+        break;
+
+      case 'tool-error': {
+        const payload = message.payload as { agentId: AgentId; error: string };
+        addMessage(payload.agentId, {
+          type: 'error',
+          content: `Tool error: ${payload.error}`,
           agentId: payload.agentId,
         });
         break;
@@ -171,6 +314,7 @@ export function useCLI(): UseCLIReturn {
         }
         setProcessing(false);
         responseBufferRef.current = '';
+        useCLIStore.getState().clearThought();
         break;
       }
 
@@ -183,32 +327,27 @@ export function useCLI(): UseCLIReturn {
         });
         setProcessing(false);
         responseBufferRef.current = '';
+        useCLIStore.getState().setPendingPermission(null);
+        useCLIStore.getState().clearThought();
         break;
       }
 
       default:
-        // Unknown message type - silently ignore
+        console.log('Unknown message type:', message.type, message.payload);
         break;
     }
   }, [addMessage, clearStoreMessages, setActiveAgent, setAgentDefinitions, setProcessing]);
 
-  // Connect to WebSocket with retry logic
+  // Connect to WebSocket
   const connect = useCallback(() => {
-    // Prevent multiple simultaneous connection attempts
-    if (sharedConnecting) {
-      return;
-    }
+    if (sharedConnecting) return;
     
     if (sharedWs?.readyState === WebSocket.OPEN) {
-      // Already connected, just update store state
       setConnected(true);
       return;
     }
 
-    // If there's an existing socket that's connecting, wait for it
-    if (sharedWs?.readyState === WebSocket.CONNECTING) {
-      return;
-    }
+    if (sharedWs?.readyState === WebSocket.CONNECTING) return;
 
     sharedConnecting = true;
     const url = getWebSocketUrl();
@@ -221,12 +360,9 @@ export function useCLI(): UseCLIReturn {
       console.log('✅ WebSocket connected');
       sharedConnecting = false;
       setConnected(true);
-      // Reset reconnect delay on successful connection
       sharedReconnectDelay = INITIAL_RECONNECT_DELAY;
-      // Clear session initialized set - will need to re-init after reconnect
       sharedSessionsInitialized.clear();
       
-      // Clear any reconnect timeout
       if (sharedReconnectTimeout) {
         clearTimeout(sharedReconnectTimeout);
         sharedReconnectTimeout = null;
@@ -236,27 +372,23 @@ export function useCLI(): UseCLIReturn {
     ws.onmessage = (event) => {
       try {
         const message = JSON.parse(event.data);
-        // Use the handler from the current hook instance
         if (sharedMessageHandler) {
           sharedMessageHandler(message);
         }
       } catch {
-        // Silently ignore parse errors
+        // Ignore parse errors
       }
     };
 
     ws.onclose = (event) => {
-      console.log(`🔌 WebSocket closed (code: ${event.code}, reason: ${event.reason || 'none'})`);
+      console.log(`🔌 WebSocket closed (code: ${event.code})`);
       sharedConnecting = false;
       sharedWs = null;
       setConnected(false);
       
-      // Schedule reconnect
       if (!sharedReconnectTimeout) {
-        console.log(`⏳ Scheduling reconnect in ${sharedReconnectDelay}ms...`);
         sharedReconnectTimeout = setTimeout(() => {
           sharedReconnectTimeout = null;
-          // Increase delay for next attempt (with cap)
           sharedReconnectDelay = Math.min(
             sharedReconnectDelay * RECONNECT_BACKOFF_MULTIPLIER,
             MAX_RECONNECT_DELAY
@@ -266,43 +398,34 @@ export function useCLI(): UseCLIReturn {
       }
     };
 
-    ws.onerror = (error) => {
-      console.error('WebSocket error:', error);
+    ws.onerror = () => {
       sharedConnecting = false;
     };
   }, [setConnected]);
 
-  // Update the shared message handler when our callback changes
+  // Update shared message handler
   useEffect(() => {
     sharedMessageHandler = handleServerMessage;
-    return () => {
-      // Don't clear if another instance is active
-    };
   }, [handleServerMessage]);
 
-  // Initialize ACP session for a specific agent
+  // Initialize session
   const initializeSession = useCallback((targetAgent?: AgentId) => {
     const agent = targetAgent || useCLIStore.getState().activeAgent;
     if (!agent) return;
     
-    // Already initialized for this agent
     if (sharedSessionsInitialized.has(agent)) {
       console.log(`✓ Session already initialized for ${agent}`);
       return;
     }
 
     if (!sharedWs || sharedWs.readyState !== WebSocket.OPEN) {
-      // Not connected yet, session will init after connection
       console.log(`⏳ WebSocket not ready, deferring session init for ${agent}`);
       return;
     }
 
-    console.log(`🚀 Initializing ACP session for ${agent}...`);
-    
-    // Mark as initializing to prevent duplicate requests
+    console.log(`🚀 Initializing session for ${agent}...`);
     sharedSessionsInitialized.add(agent);
     
-    // Send init-session message to server
     sharedWs.send(JSON.stringify({
       type: 'init-session',
       payload: { agentId: agent },
@@ -310,40 +433,129 @@ export function useCLI(): UseCLIReturn {
     }));
   }, []);
 
-  // Send message to server
+  // Send message (line input)
   const sendMessage = useCallback((content: string) => {
     if (!sharedWs || sharedWs.readyState !== WebSocket.OPEN) {
-      // Try to reconnect
       connect();
       return;
     }
 
     const agent = useCLIStore.getState().activeAgent;
-    if (!agent) {
-      return;
+    if (!agent) return;
+
+    // In PTY mode, we don't add messages to store - terminal shows them directly
+    // In ACP mode, we add to store
+    if (terminalMode === 'acp') {
+      addMessage(agent, {
+        type: 'user',
+        content,
+        agentId: agent,
+      });
+      setProcessing(true);
     }
-
-    // Add user message to store
-    addMessage(agent, {
-      type: 'user',
-      content,
-      agentId: agent,
-    });
-
-    // Set processing state
-    setProcessing(true);
     responseBufferRef.current = '';
 
-    // Send to server
     sharedWs.send(JSON.stringify({
       type: 'input',
+      payload: { agentId: agent, content },
+      timestamp: new Date().toISOString(),
+    }));
+  }, [addMessage, setProcessing, connect, terminalMode]);
+
+  // Send raw input (for PTY mode - key by key)
+  const sendRawInput = useCallback((data: string) => {
+    if (!sharedWs || sharedWs.readyState !== WebSocket.OPEN) return;
+
+    const agent = useCLIStore.getState().activeAgent;
+    if (!agent) return;
+
+    sharedWs.send(JSON.stringify({
+      type: 'pty-input',
+      payload: { agentId: agent, data },
+      timestamp: new Date().toISOString(),
+    }));
+  }, []);
+
+  // Set terminal mode
+  const setMode = useCallback((mode: TerminalMode) => {
+    if (!sharedWs || sharedWs.readyState !== WebSocket.OPEN) return;
+
+    sharedWs.send(JSON.stringify({
+      type: 'set-mode',
+      payload: { mode },
+      timestamp: new Date().toISOString(),
+    }));
+  }, []);
+
+  // Resize terminal (for PTY mode)
+  const resizeTerminal = useCallback((cols: number, rows: number) => {
+    if (!sharedWs || sharedWs.readyState !== WebSocket.OPEN) return;
+
+    sharedWs.send(JSON.stringify({
+      type: 'pty-resize',
+      payload: { cols, rows },
+      timestamp: new Date().toISOString(),
+    }));
+  }, []);
+
+  // Subscribe to PTY output
+  const onPtyOutput = useCallback((callback: (data: string) => void) => {
+    sharedPtyOutputCallbacks.add(callback);
+    return () => {
+      sharedPtyOutputCallbacks.delete(callback);
+    };
+  }, []);
+
+  // Respond to permission
+  const respondToPermission = useCallback((outcome: 'approved' | 'approved_session' | 'denied' | 'cancelled', editedInput?: string) => {
+    const permission = useCLIStore.getState().pendingPermission;
+    if (!permission) return;
+
+    if (!sharedWs || sharedWs.readyState !== WebSocket.OPEN) return;
+
+    sharedWs.send(JSON.stringify({
+      type: 'permission-response',
       payload: {
-        agentId: agent,
-        content,
+        permissionId: permission.id,
+        outcome,
+        editedInput,
       },
       timestamp: new Date().toISOString(),
     }));
-  }, [addMessage, setProcessing, connect]);
+
+    useCLIStore.getState().setPendingPermission(null);
+
+    const agent = useCLIStore.getState().activeAgent;
+    if (agent) {
+      let emoji: string;
+      let message: string;
+      
+      switch (outcome) {
+        case 'approved':
+          emoji = '⚡';
+          message = 'Permission granted (once)';
+          break;
+        case 'approved_session':
+          emoji = '🔓';
+          message = 'Permission granted (for session)';
+          break;
+        case 'denied':
+          emoji = '🛡️';
+          message = 'Permission denied';
+          break;
+        case 'cancelled':
+          emoji = '❌';
+          message = editedInput ? `Alternative input: ${editedInput}` : 'Permission cancelled';
+          break;
+      }
+      
+      addMessage(agent, {
+        type: 'system',
+        content: `${emoji} ${message}`,
+        agentId: agent,
+      });
+    }
+  }, [addMessage]);
 
   // Switch agent
   const switchAgent = useCallback((agentId: AgentId) => {
@@ -358,7 +570,7 @@ export function useCLI(): UseCLIReturn {
     }
   }, [setActiveAgent]);
 
-  // Clear messages for current agent
+  // Clear messages
   const clearMessages = useCallback(() => {
     const agent = useCLIStore.getState().activeAgent;
     if (agent) {
@@ -366,7 +578,7 @@ export function useCLI(): UseCLIReturn {
     }
   }, [clearStoreMessages]);
 
-  // Cancel ongoing processing
+  // Cancel processing
   const cancelProcessing = useCallback(() => {
     if (sharedWs?.readyState === WebSocket.OPEN) {
       sharedWs.send(JSON.stringify({
@@ -375,31 +587,27 @@ export function useCLI(): UseCLIReturn {
         timestamp: new Date().toISOString(),
       }));
     }
+    useCLIStore.getState().setPendingPermission(null);
   }, []);
 
   // Connect on mount
   useEffect(() => {
     mountedRef.current = true;
     
-    // Only connect if not already connected
     if (!sharedWs || sharedWs.readyState === WebSocket.CLOSED) {
       connect();
     } else if (sharedWs.readyState === WebSocket.OPEN) {
-      // Already connected, update store state
       setConnected(true);
     }
 
     return () => {
       mountedRef.current = false;
-      // Don't close the shared WebSocket on unmount - it survives component remounts
-      // The socket will only close when the page is closed/navigated away
     };
   }, [connect, setConnected]);
 
-  // Auto-initialize session when agent changes and connected
+  // Auto-initialize session
   useEffect(() => {
     if (isConnected && activeAgent) {
-      // Small delay to let the connection stabilize
       const timer = setTimeout(() => {
         initializeSession(activeAgent);
       }, 100);
@@ -407,7 +615,6 @@ export function useCLI(): UseCLIReturn {
     }
   }, [isConnected, activeAgent, initializeSession]);
 
-  // Get current agent's messages
   const currentMessages = activeAgent ? sessions[activeAgent]?.messages || [] : [];
 
   return {
@@ -415,15 +622,23 @@ export function useCLI(): UseCLIReturn {
     isProcessing,
     activeAgent,
     messages: currentMessages,
+    pendingPermission,
+    currentThought,
+    terminalMode,
+    modesAvailable,
     sendMessage,
+    sendRawInput,
     switchAgent,
+    setMode,
     clearMessages,
     cancelProcessing,
     initializeSession,
+    respondToPermission,
+    resizeTerminal,
+    onPtyOutput,
   };
 }
 
-// Helper function to get display name for agent
 function getAgentDisplayName(agentId: AgentId): string {
   const names: Record<AgentId, string> = {
     lorekeeper: 'The Lorekeeper 📚',
