@@ -33,8 +33,10 @@ interface UseCLIReturn {
   isProcessing: boolean;
   activeAgent: AgentId | null;
   messages: Array<{ id: string; type: string; content: string; timestamp: Date }>;
+  /** The first/current permission request in the queue, or null if queue is empty */
   pendingPermission: PermissionRequest | null;
   currentThought: string;
+  currentToolCall: { toolName: string; callId?: string } | null;
   terminalMode: TerminalMode;
   modesAvailable: { pty: boolean; acp: boolean };
   sendMessage: (content: string) => void;
@@ -61,17 +63,21 @@ export function useCLI(): UseCLIReturn {
     sessions,
     isConnected,
     isProcessing,
-    pendingPermission,
+    pendingPermissions,
     currentThought,
+    currentToolCall,
     setActiveAgent,
     addMessage,
     clearMessages: clearStoreMessages,
     setConnected,
     setProcessing,
     setAgentDefinitions,
-    // Note: Using useCLIStore.getState().setPendingPermission directly in callbacks
+    // Note: Using useCLIStore.getState() methods directly in callbacks
     // to avoid stale closures with the singleton WebSocket pattern
   } = useCLIStore();
+
+  // Get the first pending permission (front of queue) for display
+  const pendingPermission = pendingPermissions[0] ?? null;
 
   // Handle messages from server
   const handleServerMessage = useCallback((message: { type: string; payload: unknown }) => {
@@ -141,8 +147,8 @@ export function useCLI(): UseCLIReturn {
         // Copilot CLI is showing a permission prompt
         const payload = message.payload as { agentId: AgentId; prompt: string };
         console.log(`🔐 PTY permission prompt: ${payload.prompt}`);
-        // Create a permission request for the UI - use direct store access
-        useCLIStore.getState().setPendingPermission({
+        // Create a permission request for the UI - add to queue
+        useCLIStore.getState().addPendingPermission({
           id: `pty-${Date.now()}`,
           agentId: payload.agentId,
           type: 'shell_command',
@@ -177,6 +183,7 @@ export function useCLI(): UseCLIReturn {
           if (payload.isComplete) {
             setProcessing(false);
             useCLIStore.getState().clearThought();
+            useCLIStore.getState().clearToolCall();
           }
         } else if (payload.isComplete) {
           if (responseBufferRef.current) {
@@ -189,6 +196,7 @@ export function useCLI(): UseCLIReturn {
           }
           setProcessing(false);
           useCLIStore.getState().clearThought();
+          useCLIStore.getState().clearToolCall();
         } else {
           responseBufferRef.current += payload.content;
         }
@@ -225,11 +233,11 @@ export function useCLI(): UseCLIReturn {
         const payload = message.payload as PermissionRequest;
         console.log(`🔐 Permission request received: ${payload.type}`, payload);
         
-        // Call store directly to ensure we're updating the actual store
-        // Not relying on the destructured setPendingPermission which might be stale
-        console.log('🔐 Store state BEFORE setPendingPermission:', useCLIStore.getState().pendingPermission);
-        useCLIStore.getState().setPendingPermission(payload);
-        console.log('🔐 Store state AFTER setPendingPermission:', useCLIStore.getState().pendingPermission);
+        // Add permission to the queue (supports multiple concurrent requests)
+        const queueLength = useCLIStore.getState().pendingPermissions.length;
+        console.log(`🔐 Adding permission to queue (queue length before: ${queueLength})`);
+        useCLIStore.getState().addPendingPermission(payload);
+        console.log(`🔐 Queue length after: ${useCLIStore.getState().pendingPermissions.length}`);
         
         const agent = useCLIStore.getState().activeAgent;
         if (agent) {
@@ -246,10 +254,8 @@ export function useCLI(): UseCLIReturn {
         const payload = message.payload as { id: string; agentId: AgentId };
         console.log(`⏰ Permission timeout: ${payload.id}`);
         
-        const currentPermission = useCLIStore.getState().pendingPermission;
-        if (currentPermission?.id === payload.id) {
-          useCLIStore.getState().setPendingPermission(null);
-        }
+        // Remove the timed-out permission from the queue
+        useCLIStore.getState().removePendingPermission(payload.id);
         
         addMessage(payload.agentId, {
           type: 'system',
@@ -266,14 +272,26 @@ export function useCLI(): UseCLIReturn {
         break;
       }
 
-      case 'tool-start':
-      case 'tool-output':
-      case 'tool-end':
-        // Tool events are mostly handled via streaming output
+      case 'tool-start': {
+        // Tool call started - update status display
+        const payload = message.payload as { agentId: AgentId; tool: string; callId?: string };
+        useCLIStore.getState().setToolCall(payload.tool, payload.callId);
         break;
+      }
+
+      case 'tool-output':
+        // Tool output is handled via streaming output in the terminal
+        break;
+
+      case 'tool-end': {
+        // Tool call ended - clear status display
+        useCLIStore.getState().clearToolCall();
+        break;
+      }
 
       case 'tool-error': {
         const payload = message.payload as { agentId: AgentId; error: string };
+        useCLIStore.getState().clearToolCall();
         addMessage(payload.agentId, {
           type: 'error',
           content: `Tool error: ${payload.error}`,
@@ -312,6 +330,7 @@ export function useCLI(): UseCLIReturn {
         setProcessing(false);
         responseBufferRef.current = '';
         useCLIStore.getState().clearThought();
+        useCLIStore.getState().clearToolCall();
         break;
       }
 
@@ -324,8 +343,9 @@ export function useCLI(): UseCLIReturn {
         });
         setProcessing(false);
         responseBufferRef.current = '';
-        useCLIStore.getState().setPendingPermission(null);
+        useCLIStore.getState().clearPendingPermissions();
         useCLIStore.getState().clearThought();
+        useCLIStore.getState().clearToolCall();
         break;
       }
 
@@ -505,7 +525,9 @@ export function useCLI(): UseCLIReturn {
 
   // Respond to permission
   const respondToPermission = useCallback((outcome: 'approved' | 'approved_session' | 'denied' | 'cancelled', editedInput?: string) => {
-    const permission = useCLIStore.getState().pendingPermission;
+    // Get the first permission from the queue (the one being displayed)
+    const permissions = useCLIStore.getState().pendingPermissions;
+    const permission = permissions[0];
     if (!permission) return;
 
     if (!sharedWs || sharedWs.readyState !== WebSocket.OPEN) return;
@@ -520,7 +542,8 @@ export function useCLI(): UseCLIReturn {
       timestamp: new Date().toISOString(),
     }));
 
-    useCLIStore.getState().setPendingPermission(null);
+    // Remove this permission from the queue (the next one will be displayed)
+    useCLIStore.getState().removePendingPermission(permission.id);
 
     const agent = useCLIStore.getState().activeAgent;
     if (agent) {
@@ -584,7 +607,7 @@ export function useCLI(): UseCLIReturn {
         timestamp: new Date().toISOString(),
       }));
     }
-    useCLIStore.getState().setPendingPermission(null);
+    useCLIStore.getState().clearPendingPermissions();
   }, []);
 
   // Connect on mount
@@ -621,6 +644,7 @@ export function useCLI(): UseCLIReturn {
     messages: currentMessages,
     pendingPermission,
     currentThought,
+    currentToolCall,
     terminalMode,
     modesAvailable,
     sendMessage,

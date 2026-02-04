@@ -8,6 +8,12 @@ const generateId = () => `msg_${Date.now()}_${Math.random().toString(36).substri
 // Sentence ending regex - matches ., !, or ? optionally followed by closing quotes/parentheses, then space or end of string
 const SENTENCE_END_REGEX = /[.!?](?:["')])?(?:\s|$)/;
 
+// Tool call info for status display
+interface ToolCallInfo {
+  toolName: string;
+  callId?: string;
+}
+
 // CLI Store - sessions persist in memory only during browser session
 interface CLIStore extends CLIState, CLIActions {
   // Transient agent thought state
@@ -15,6 +21,10 @@ interface CLIStore extends CLIState, CLIActions {
   thoughtBuffer: string;
   setThoughtChunk: (text: string) => void;
   clearThought: () => void;
+  // Transient tool call state
+  currentToolCall: ToolCallInfo | null;
+  setToolCall: (toolName: string, callId?: string) => void;
+  clearToolCall: () => void;
 }
 
 export const useCLIStore = create<CLIStore>()(
@@ -25,9 +35,10 @@ export const useCLIStore = create<CLIStore>()(
     isConnected: false,
     isProcessing: false,
     agentDefinitions: {},
-    pendingPermission: null,
+    pendingPermissions: [],
     currentThought: '',
     thoughtBuffer: '',
+    currentToolCall: null,
 
     // Actions
     setActiveAgent: (agentId: AgentId) => {
@@ -166,8 +177,20 @@ export const useCLIStore = create<CLIStore>()(
       });
     },
 
-    setPendingPermission: (permission: PermissionRequest | null) => {
-      set({ pendingPermission: permission });
+    addPendingPermission: (permission: PermissionRequest) => {
+      set((state) => ({
+        pendingPermissions: [...state.pendingPermissions, permission],
+      }));
+    },
+
+    removePendingPermission: (permissionId: string) => {
+      set((state) => ({
+        pendingPermissions: state.pendingPermissions.filter(p => p.id !== permissionId),
+      }));
+    },
+
+    clearPendingPermissions: () => {
+      set({ pendingPermissions: [] });
     },
 
     setThoughtChunk: (text: string) => {
@@ -208,6 +231,16 @@ export const useCLIStore = create<CLIStore>()(
         thoughtBuffer: '',
       });
     },
+
+    setToolCall: (toolName: string, callId?: string) => {
+      set({
+        currentToolCall: { toolName, callId },
+      });
+    },
+
+    clearToolCall: () => {
+      set({ currentToolCall: null });
+    },
   })
 );
 
@@ -215,8 +248,12 @@ export const useCLIStore = create<CLIStore>()(
 export const useActiveAgent = () => useCLIStore((state) => state.activeAgent);
 export const useIsConnected = () => useCLIStore((state) => state.isConnected);
 export const useIsProcessing = () => useCLIStore((state) => state.isProcessing);
-export const usePendingPermission = () => useCLIStore((state) => state.pendingPermission);
+/** Returns the first pending permission (front of queue), or null if queue is empty */
+export const usePendingPermission = () => useCLIStore((state) => state.pendingPermissions[0] ?? null);
+/** Returns all pending permissions in the queue */
+export const usePendingPermissions = () => useCLIStore((state) => state.pendingPermissions);
 export const useCurrentThought = () => useCLIStore((state) => state.currentThought);
+export const useCurrentToolCall = () => useCLIStore((state) => state.currentToolCall);
 export const useAgentSession = (agentId: AgentId | null) =>
   useCLIStore((state) => agentId ? state.sessions[agentId] : undefined);
 export const useAgentMessages = (agentId: AgentId | null) =>

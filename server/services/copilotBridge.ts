@@ -140,7 +140,42 @@ interface ACPAgentThoughtChunk {
   };
 }
 
-type ACPSessionUpdate = ACPAgentMessageChunk | ACPToolCallStart | ACPToolCallOutput | ACPToolCallEnd | ACPToolCallError | ACPAgentThoughtChunk;
+/**
+ * New ACP tool_call session update type
+ * This is sent when a tool starts (status: 'pending') or changes state
+ */
+interface ACPToolCall {
+  sessionUpdate: 'tool_call';
+  kind?: string;
+  title?: string;
+  status?: 'pending' | 'running' | 'completed' | 'failed';
+  toolCallId?: string;
+  rawInput?: Record<string, unknown>;
+}
+
+/**
+ * New ACP tool_call_update session update type
+ * This is sent when a tool produces output or completes
+ */
+interface ACPToolCallUpdate {
+  sessionUpdate: 'tool_call_update';
+  status?: 'running' | 'completed' | 'failed';
+  toolCallId?: string;
+  content?: Array<{
+    type: 'content';
+    content: {
+      type: 'text';
+      text: string;
+    };
+  }>;
+  rawOutput?: {
+    content?: string;
+    message?: string;
+    code?: string;
+  };
+}
+
+type ACPSessionUpdate = ACPAgentMessageChunk | ACPToolCallStart | ACPToolCallOutput | ACPToolCallEnd | ACPToolCallError | ACPAgentThoughtChunk | ACPToolCall | ACPToolCallUpdate;
 
 interface ACPSession {
   agentId: AgentId;
@@ -258,36 +293,57 @@ export class CopilotBridge extends EventEmitter {
       return this.copilotAvailable;
     }
 
+    console.log(`🔍 Checking Copilot CLI availability (path: ${this.copilotPath})...`);
+
     return new Promise((resolve) => {
+      let resolved = false;
+      let stdoutData = '';
+      let stderrData = '';
+
       const check = spawn(this.copilotPath, ['--version'], {
         shell: true,
         windowsHide: true,
       });
 
-      let hasOutput = false;
-
-      check.stdout?.on('data', () => {
-        hasOutput = true;
+      check.stdout?.on('data', (data) => {
+        stdoutData += data.toString();
+        console.log(`   stdout: ${data.toString().trim()}`);
       });
 
-      check.on('error', () => {
-        console.log('⚠️  GitHub Copilot CLI not found');
+      check.stderr?.on('data', (data) => {
+        stderrData += data.toString();
+        console.log(`   stderr: ${data.toString().trim()}`);
+      });
+
+      check.on('error', (err) => {
+        if (resolved) return;
+        resolved = true;
+        console.log(`⚠️  GitHub Copilot CLI spawn error: ${err.message}`);
         this.copilotAvailable = false;
         resolve(false);
       });
 
-      check.on('close', (code) => {
+      check.on('close', (code, signal) => {
+        if (resolved) return;
+        resolved = true;
+        const hasOutput = stdoutData.length > 0;
         this.copilotAvailable = code === 0 || hasOutput;
         if (this.copilotAvailable) {
           console.log('✅ GitHub Copilot CLI is available (ACP mode with permissions)');
         } else {
-          console.log('⚠️  GitHub Copilot CLI not available (exit code:', code, ')');
+          console.log(`⚠️  GitHub Copilot CLI not available (exit code: ${code}, signal: ${signal})`);
+          if (stderrData) {
+            console.log(`   Error output: ${stderrData.trim()}`);
+          }
         }
         resolve(this.copilotAvailable);
       });
 
       setTimeout(() => {
+        if (resolved) return;
+        resolved = true;
         check.kill();
+        console.log('⚠️  GitHub Copilot CLI check timed out after 5 seconds');
         this.copilotAvailable = false;
         resolve(false);
       }, 5000);
@@ -580,16 +636,12 @@ export class CopilotBridge extends EventEmitter {
           case 'tool_call_start': {
             const toolStart = update as ACPToolCallStart;
             console.log(`🔧 Tool started: ${toolStart.toolName || 'unknown'}`);
+            // Emit tool-start event - frontend will display in spinner status
             this.emit('tool-start', {
               agentId: session.agentId,
               tool: toolStart.toolName || 'unknown',
               callId: toolStart.callId,
             });
-            
-            // Optionally stream a notification to the terminal
-            if (session.onChunkCallback) {
-              session.onChunkCallback(`\n⚡ Running: ${toolStart.toolName || 'tool'}...\n`);
-            }
             break;
           }
 
@@ -597,11 +649,9 @@ export class CopilotBridge extends EventEmitter {
             const toolOutput = update as ACPToolCallOutput;
             console.log(`📤 Tool output received`);
             
-            // Stream tool output to terminal
-            if (toolOutput.output && session.onChunkCallback) {
-              session.onChunkCallback(`\n--- Output ---\n${toolOutput.output}\n--------------\n`);
-            }
-            
+            // Don't stream tool output to terminal - it's too verbose
+            // The agent will summarize results in their response
+            // Only emit event for tracking purposes
             this.emit('tool-output', {
               agentId: session.agentId,
               output: toolOutput.output,
@@ -643,6 +693,82 @@ export class CopilotBridge extends EventEmitter {
               this.emit('thought-chunk', {
                 agentId: session.agentId,
                 text: content.text,
+              });
+            }
+            break;
+          }
+
+          case 'tool_call': {
+            // New ACP tool_call update - sent when a tool is pending/starting
+            const toolCall = update as ACPToolCall;
+            const toolName = toolCall.title || toolCall.kind || 'unknown tool';
+            console.log(`🔧 Tool call: ${toolName} (status: ${toolCall.status})`);
+            
+            if (toolCall.status === 'pending') {
+              // Tool is starting - emit start event
+              // The frontend will display this in the spinner status line
+              this.emit('tool-start', {
+                agentId: session.agentId,
+                tool: toolName,
+                callId: toolCall.toolCallId,
+              });
+            }
+            break;
+          }
+
+          case 'tool_call_update': {
+            // New ACP tool_call_update - sent when a tool produces output or completes
+            const toolUpdate = update as ACPToolCallUpdate;
+            console.log(`📤 Tool call update (status: ${toolUpdate.status}, callId: ${toolUpdate.toolCallId})`);
+            
+            // Extract output content for events (but don't display in terminal)
+            let outputText = '';
+            if (toolUpdate.content && toolUpdate.content.length > 0) {
+              for (const item of toolUpdate.content) {
+                if (item.type === 'content' && item.content?.type === 'text') {
+                  outputText += item.content.text;
+                }
+              }
+            } else if (toolUpdate.rawOutput?.content) {
+              outputText = toolUpdate.rawOutput.content;
+            } else if (toolUpdate.rawOutput?.message) {
+              outputText = toolUpdate.rawOutput.message;
+            }
+            
+            if (toolUpdate.status === 'completed') {
+              // Tool completed successfully - don't show output in terminal
+              // The agent will summarize results in their response
+              this.emit('tool-output', {
+                agentId: session.agentId,
+                output: outputText,
+                callId: toolUpdate.toolCallId,
+              });
+              
+              this.emit('tool-end', {
+                agentId: session.agentId,
+                callId: toolUpdate.toolCallId,
+              });
+            } else if (toolUpdate.status === 'failed') {
+              // Tool failed - show error in terminal
+              const errorMessage = toolUpdate.rawOutput?.message || 'Tool execution failed';
+              console.error(`❌ Tool failed: ${errorMessage}`);
+              
+              if (session.onChunkCallback) {
+                session.onChunkCallback(`\n❌ Tool failed: ${errorMessage}\n`);
+              }
+              
+              this.emit('tool-error', {
+                agentId: session.agentId,
+                error: errorMessage,
+                callId: toolUpdate.toolCallId,
+              });
+            } else if (toolUpdate.status === 'running' && outputText) {
+              // Streaming output while running - don't show intermediate output
+              // The agent will summarize the results in their response
+              this.emit('tool-output', {
+                agentId: session.agentId,
+                output: outputText,
+                callId: toolUpdate.toolCallId,
               });
             }
             break;

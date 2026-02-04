@@ -14,9 +14,10 @@ const resetStore = () => {
     isConnected: false,
     isProcessing: false,
     agentDefinitions: {},
-    pendingPermission: null,
+    pendingPermissions: [],
     currentThought: '',
     thoughtBuffer: '',
+    currentToolCall: null,
   });
 };
 
@@ -46,8 +47,8 @@ describe('cliStore', () => {
       expect(useCLIStore.getState().agentDefinitions).toEqual({});
     });
 
-    it('should have null pendingPermission', () => {
-      expect(useCLIStore.getState().pendingPermission).toBeNull();
+    it('should have empty pendingPermissions', () => {
+      expect(useCLIStore.getState().pendingPermissions).toEqual([]);
     });
   });
 
@@ -240,8 +241,8 @@ describe('cliStore', () => {
     });
   });
 
-  describe('setPendingPermission', () => {
-    it('should set pending permission request', () => {
+  describe('permission queue management', () => {
+    it('should add permission to queue', () => {
       const store = useCLIStore.getState();
       const permission = {
         id: 'perm-1',
@@ -252,23 +253,81 @@ describe('cliStore', () => {
         timestamp: new Date(),
       };
       
-      store.setPendingPermission(permission);
+      store.addPendingPermission(permission);
       
-      expect(useCLIStore.getState().pendingPermission).toEqual(permission);
+      expect(useCLIStore.getState().pendingPermissions).toEqual([permission]);
     });
 
-    it('should clear pending permission with null', () => {
+    it('should queue multiple permissions', () => {
       const store = useCLIStore.getState();
-      store.setPendingPermission({
+      const permission1 = {
         id: 'perm-1',
-        agentId: 'lorekeeper',
-        type: 'shell_command',
+        agentId: 'lorekeeper' as AgentId,
+        type: 'shell_command' as const,
+        description: 'First command',
+        timestamp: new Date(),
+      };
+      const permission2 = {
+        id: 'perm-2',
+        agentId: 'lorekeeper' as AgentId,
+        type: 'shell_command' as const,
+        description: 'Second command',
+        timestamp: new Date(),
+      };
+      
+      store.addPendingPermission(permission1);
+      store.addPendingPermission(permission2);
+      
+      const { pendingPermissions } = useCLIStore.getState();
+      expect(pendingPermissions).toHaveLength(2);
+      expect(pendingPermissions[0].id).toBe('perm-1');
+      expect(pendingPermissions[1].id).toBe('perm-2');
+    });
+
+    it('should remove permission by id', () => {
+      const store = useCLIStore.getState();
+      store.addPendingPermission({
+        id: 'perm-1',
+        agentId: 'lorekeeper' as AgentId,
+        type: 'shell_command' as const,
+        description: 'First',
+        timestamp: new Date(),
+      });
+      store.addPendingPermission({
+        id: 'perm-2',
+        agentId: 'lorekeeper' as AgentId,
+        type: 'shell_command' as const,
+        description: 'Second',
+        timestamp: new Date(),
+      });
+      
+      store.removePendingPermission('perm-1');
+      
+      const { pendingPermissions } = useCLIStore.getState();
+      expect(pendingPermissions).toHaveLength(1);
+      expect(pendingPermissions[0].id).toBe('perm-2');
+    });
+
+    it('should clear all pending permissions', () => {
+      const store = useCLIStore.getState();
+      store.addPendingPermission({
+        id: 'perm-1',
+        agentId: 'lorekeeper' as AgentId,
+        type: 'shell_command' as const,
         description: 'Test',
         timestamp: new Date(),
       });
-      store.setPendingPermission(null);
+      store.addPendingPermission({
+        id: 'perm-2',
+        agentId: 'lorekeeper' as AgentId,
+        type: 'shell_command' as const,
+        description: 'Test 2',
+        timestamp: new Date(),
+      });
       
-      expect(useCLIStore.getState().pendingPermission).toBeNull();
+      store.clearPendingPermissions();
+      
+      expect(useCLIStore.getState().pendingPermissions).toEqual([]);
     });
   });
 

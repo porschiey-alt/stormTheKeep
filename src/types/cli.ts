@@ -81,7 +81,8 @@ export interface CLIState {
   isConnected: boolean;
   isProcessing: boolean;
   agentDefinitions: Partial<Record<AgentId, AgentDefinition>>;
-  pendingPermission: PermissionRequest | null;
+  /** Queue of pending permission requests (multiple can come in at once) */
+  pendingPermissions: PermissionRequest[];
 }
 
 // WebSocket message types
@@ -203,5 +204,10 @@ export interface CLIActions {
   setProcessing: (processing: boolean) => void;
   setAgentDefinitions: (definitions: Partial<Record<AgentId, AgentDefinition>>) => void;
   initSession: (agentId: AgentId, systemPrompt: string) => void;
-  setPendingPermission: (permission: PermissionRequest | null) => void;
+  /** Add a permission request to the queue */
+  addPendingPermission: (permission: PermissionRequest) => void;
+  /** Remove a permission from the queue by id */
+  removePendingPermission: (permissionId: string) => void;
+  /** Clear all pending permissions */
+  clearPendingPermissions: () => void;
 }

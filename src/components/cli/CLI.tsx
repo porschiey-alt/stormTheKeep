@@ -36,6 +36,7 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
     // Use direct store selector for pendingPermission to ensure re-render
     // pendingPermission from useCLI wasn't triggering re-renders
     terminalMode,
+    currentToolCall,
     sendMessage,
     sendRawInput,
     switchAgent,
@@ -227,6 +228,7 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
                 isConnected={isConnected}
                 isProcessing={isProcessing}
                 mode={terminalMode}
+                currentToolCall={currentToolCall}
                 onInput={sendMessage}
                 onRawInput={sendRawInput}
                 onResize={resizeTerminal}

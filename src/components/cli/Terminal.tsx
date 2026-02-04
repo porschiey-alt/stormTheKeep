@@ -24,6 +24,7 @@ interface TerminalProps {
   isConnected: boolean;
   isProcessing: boolean;
   currentThought?: string;
+  currentToolCall?: { toolName: string; callId?: string } | null;
   mode: 'pty' | 'acp';
   onInput: (input: string) => void;
   onRawInput?: (data: string) => void;
@@ -38,6 +39,7 @@ export function Terminal({
   isConnected,
   isProcessing,
   currentThought = '',
+  currentToolCall = null,
   mode = 'acp',
   onInput,
   onRawInput,
@@ -58,6 +60,7 @@ export function Terminal({
   const lastAgentRef = useRef<AgentId | null>(null);
   const hasWrittenInitialPromptRef = useRef<boolean>(false);
   const lastThoughtRef = useRef<string>('');
+  const lastToolCallRef = useRef<{ toolName: string; callId?: string } | null>(null);
   const animationAbortRef = useRef<AbortController | null>(null);
 
   // Initialize terminal
@@ -156,24 +159,36 @@ export function Terminal({
     }
 
     let frame = 0;
-    // Write initial spinner on new line with thought text or "Thinking..."
-    const initialThought = lastThoughtRef.current || 'Thinking...';
-    // Truncate long thoughts to fit terminal width (approximate) with ellipsis animation
-    const displayThought = initialThought.length > 60 
-      ? `${initialThought.slice(0, 56)}…` // Use ellipsis character to indicate truncation
-      : initialThought;
-    term.write(`\r\n\x1b[33m${SPINNER_FRAMES[0]} ${displayThought}\x1b[0m`);
+    
+    // Helper to get the status text to display
+    // Priority: tool call > thought > "Thinking..."
+    const getStatusText = (): string => {
+      // If there's an active tool call, show it with lightning bolt
+      if (lastToolCallRef.current) {
+        return `⚡ ${lastToolCallRef.current.toolName}...`;
+      }
+      // Otherwise show thought or default
+      return (lastThoughtRef.current || 'Thinking...').replace(/[\r\n]+/g, ' ').trim();
+    };
+    
+    // Write initial spinner on new line with status text
+    const initialStatus = getStatusText();
+    // Truncate long status to fit terminal width (approximate)
+    const displayStatus = initialStatus.length > 60
+      ? `${initialStatus.slice(0, 56)}…` // Use ellipsis character to indicate truncation
+      : initialStatus;
+    term.write(`\r\n\x1b[33m${SPINNER_FRAMES[0]} ${displayStatus}\x1b[0m`);
 
-    // Animate spinner with ellipsis animation for truncated thoughts
+    // Animate spinner with current status
     spinnerIntervalRef.current = setInterval(() => {
       frame = (frame + 1) % SPINNER_FRAMES.length;
-      const thought = lastThoughtRef.current || 'Thinking...';
-      const isTruncated = thought.length > 60;
-      const truncatedThought = isTruncated 
-        ? `${thought.slice(0, 56)}…` // Use ellipsis to show truncation
-        : thought;
-      // Move to beginning of line, clear it, and rewrite with current thought
-      term.write(`\r\x1b[K\x1b[33m${SPINNER_FRAMES[frame]} ${truncatedThought}\x1b[0m`);
+      const status = getStatusText();
+      const isTruncated = status.length > 60;
+      const truncatedStatus = isTruncated
+        ? `${status.slice(0, 56)}…` // Use ellipsis to show truncation
+        : status;
+      // Move to beginning of line, clear it, and rewrite with current status
+      term.write(`\r\x1b[K\x1b[33m${SPINNER_FRAMES[frame]} ${truncatedStatus}\x1b[0m`);
     }, 80);
   }, []);
 
@@ -189,8 +204,9 @@ export function Terminal({
       // Clear the spinner line completely
       term.write('\r\x1b[K');
     }
-    // Reset thought ref
+    // Reset thought and tool call refs
     lastThoughtRef.current = '';
+    lastToolCallRef.current = null;
   }, []);
 
   // Write text to terminal (simple, no animation)
@@ -291,6 +307,11 @@ export function Terminal({
       lastThoughtRef.current = currentThought;
     }
   }, [currentThought]);
+
+  // Update tool call ref when currentToolCall changes - the spinner interval reads this
+  useEffect(() => {
+    lastToolCallRef.current = currentToolCall;
+  }, [currentToolCall]);
 
   // Handle key input
   useEffect(() => {

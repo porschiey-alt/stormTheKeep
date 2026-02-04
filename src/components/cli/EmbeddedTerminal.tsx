@@ -31,6 +31,7 @@ export function EmbeddedTerminal({ agentId, className = '' }: EmbeddedTerminalPr
     isProcessing,
     activeAgent,
     currentThought,
+    currentToolCall,
     terminalMode,
     sendMessage,
     sendRawInput,
@@ -109,6 +110,7 @@ export function EmbeddedTerminal({ agentId, className = '' }: EmbeddedTerminalPr
           isConnected={isConnected}
           isProcessing={isProcessing}
           currentThought={currentThought}
+          currentToolCall={currentToolCall}
           mode={terminalMode}
           onInput={sendMessage}
           onRawInput={sendRawInput}
