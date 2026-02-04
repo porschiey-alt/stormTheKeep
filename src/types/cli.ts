@@ -32,6 +32,48 @@ export interface AgentSession {
   isActive: boolean;
 }
 
+// ACP Permission Option (from ACP SDK)
+export interface PermissionOption {
+  kind: 'allow_once' | 'allow_always' | 'deny' | 'custom';
+  name: string;
+  optionId: string;
+}
+
+// Permission request from Copilot
+export interface PermissionRequest {
+  id: string;
+  agentId: AgentId;
+  type: 'shell_command' | 'file_read' | 'file_write' | 'mcp_tool' | 'unknown';
+  description: string;
+  command?: string;
+  path?: string;
+  toolName?: string;
+  timestamp: Date;
+  /** ACP options for this permission (allow_once, allow_always, etc.) */
+  options?: PermissionOption[];
+}
+
+// Permission response from user
+export interface PermissionResponse {
+  permissionId: string;
+  outcome: 'approved' | 'approved_session' | 'denied' | 'cancelled' | 'edit';
+  /** For 'edit' outcome, the user's alternative input */
+  editedInput?: string;
+  /** The ACP optionId that was selected */
+  selectedOptionId?: string;
+}
+
+// Tool execution events
+export interface ToolEvent {
+  agentId: AgentId;
+  tool: string;
+  status: 'start' | 'output' | 'end' | 'error';
+  output?: string;
+  error?: string;
+  success?: boolean;
+  callId?: string;
+}
+
 // CLI State
 export interface CLIState {
   activeAgent: AgentId | null;
@@ -39,6 +81,7 @@ export interface CLIState {
   isConnected: boolean;
   isProcessing: boolean;
   agentDefinitions: Partial<Record<AgentId, AgentDefinition>>;
+  pendingPermission: PermissionRequest | null;
 }
 
 // WebSocket message types
@@ -48,9 +91,22 @@ export type WSMessageType =
   | 'input'
   | 'output'
   | 'switch-agent'
+  | 'agent-switched'
   | 'command'
   | 'error'
-  | 'agent-definitions';
+  | 'agent-definitions'
+  | 'session-ready'
+  | 'session-error'
+  | 'permission-request'
+  | 'permission-response'
+  | 'permission-timeout'
+  | 'tool-start'
+  | 'tool-output'
+  | 'tool-end'
+  | 'tool-error'
+  | 'cancelled'
+  | 'clear'
+  | 'history-cleared';
 
 export interface WSMessage {
   type: WSMessageType;
@@ -72,6 +128,7 @@ export interface WSOutputMessage extends WSMessage {
     agentId: AgentId;
     content: string;
     isComplete: boolean;
+    isSystem?: boolean;
   };
 }
 
@@ -97,17 +154,32 @@ export interface WSAgentDefinitionsMessage extends WSMessage {
   };
 }
 
+export interface WSPermissionRequestMessage extends WSMessage {
+  type: 'permission-request';
+  payload: PermissionRequest;
+}
+
+export interface WSPermissionResponseMessage extends WSMessage {
+  type: 'permission-response';
+  payload: PermissionResponse;
+}
+
+export interface WSToolEventMessage extends WSMessage {
+  type: 'tool-start' | 'tool-output' | 'tool-end' | 'tool-error';
+  payload: ToolEvent;
+}
+
 export interface WSErrorMessage extends WSMessage {
   type: 'error';
   payload: {
     message: string;
     code?: string;
+    agentId?: AgentId;
   };
 }
 
-// Built-in commands
+// Storm-specific built-in commands (Copilot commands pass through)
 export type BuiltinCommand = 
-  | 'help'
   | 'quest'
   | 'hint'
   | 'verify'
@@ -116,7 +188,7 @@ export type BuiltinCommand =
   | 'clear';
 
 export interface ParsedCommand {
-  type: 'builtin' | 'chat';
+  type: 'builtin' | 'passthrough';
   command?: BuiltinCommand;
   args?: string[];
   content?: string;
@@ -131,4 +203,5 @@ export interface CLIActions {
   setProcessing: (processing: boolean) => void;
   setAgentDefinitions: (definitions: Partial<Record<AgentId, AgentDefinition>>) => void;
   initSession: (agentId: AgentId, systemPrompt: string) => void;
+  setPendingPermission: (permission: PermissionRequest | null) => void;
 }

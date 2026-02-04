@@ -1,11 +1,15 @@
 # CLI Feature Architecture Plan
 
+> **Status**: Initial implementation complete. See [Copilot Terminal Mirror Plan](./copilot-terminal-mirror-plan.md) for enhanced ACP integration.
+
 ## Overview
 
 This document outlines the architecture for introducing an in-browser CLI that enables players to:
 1. **Chat with party members/agents** via GitHub Copilot CLI passthrough
 2. **Complete quests** by running commands directly through the website
 3. **Personalize agent interactions** using AGENTS.md configuration
+4. **Execute shell commands** with user permission (see [Terminal Mirror Plan](./copilot-terminal-mirror-plan.md))
+5. **Use all Copilot CLI commands** including `/plugins`, `/mcp`, `/context`, etc.
 
 The CLI will be the **primary interface** for agent interaction, replacing the current UI-based approach with a more immersive command-line experience.
 
@@ -328,30 +332,62 @@ flowchart LR
 
 ## Security Considerations
 
-### Command Restrictions
+> **Updated**: The security model has changed. See [Copilot Terminal Mirror Plan](./copilot-terminal-mirror-plan.md) for the new approach.
 
-The CLI is **NOT** a full shell passthrough. It only allows:
+### Original Command Restrictions (Deprecated)
 
-1. **Copilot CLI commands** (`copilot chat`, `copilot explain`, etc.)
-2. **Built-in `/commands`** (help, quest, switch, etc.)
-3. **Text input** to the active agent
+~~The CLI is **NOT** a full shell passthrough.~~
+
+**New Approach**: The terminal now mirrors the full Copilot CLI experience:
+
+1. **All commands pass through to Copilot** - Including `/plugins`, `/mcp`, `/context`, etc.
+2. **Shell execution with permission** - Copilot can execute shell commands when user approves
+3. **Storm-specific commands** - Only `/quest`, `/hint`, `/verify`, `/switch` are intercepted
+
+### Permission-Based Security
+
+Instead of blocking commands, we now use a **permission system**:
+
+- Copilot requests permission to run shell commands
+- User sees exactly what will be executed
+- User can approve, deny, or cancel
+- All approved commands are logged
+
+See [Permission System Implementation](./copilot-terminal-mirror-plan.md#phase-1-permission-system-backend) for details.
 
 ```typescript
-// Command validation
-const validateCommand = (input: string): CommandType => {
+// New command routing - minimal interception
+const STORM_COMMANDS = ['quest', 'hint', 'verify', 'switch', 'history'];
+
+const parseCommand = (input: string) => {
   if (input.startsWith('/')) {
-    return parseBuiltinCommand(input);
+    const command = input.slice(1).split(/\s+/)[0].toLowerCase();
+    if (STORM_COMMANDS.includes(command)) {
+      return { type: 'builtin', command };
+    }
   }
-  // All other input goes to copilot as chat
-  return { type: 'copilot-chat', content: input };
+  // Everything else goes directly to Copilot
+  return { type: 'passthrough', content: input };
 };
 ```
 
-### No Direct Shell Access
+### Permission Dialog Flow
 
-- Commands like `rm`, `cat`, `cd` are NOT passed through
-- Only copilot.exe is invoked as the underlying process
-- Quest verification uses the existing backend API, not direct shell
+When Copilot wants to execute a command:
+
+```
+User: "What files are in this directory?"
+     ↓
+Copilot: Requests permission to run `ls -la`
+     ↓
+UI: Shows permission dialog with command preview
+     ↓
+User: Clicks "Allow"
+     ↓
+Copilot: Executes command, streams output
+     ↓
+Terminal: Shows formatted result
+```
 
 ---
 
@@ -447,7 +483,15 @@ stormTheKeep/
 - Connect quest verification to CLI commands
 - Update quest screen to feature CLI prominently
 
-### Phase 6: Polish
+### Phase 6: Permission System & Full CLI Mirror ⭐ NEW
+- Implement permission request handling in copilotBridge
+- Add WebSocket routing for permission events
+- Create PermissionDialog UI component
+- Remove command interception (pass all to Copilot)
+- Add enhanced session update handling
+- **See**: [Copilot Terminal Mirror Plan](./copilot-terminal-mirror-plan.md)
+
+### Phase 7: Polish
 - Add auto-completion
 - Implement conversation history persistence
 - Add terminal themes/customization
@@ -457,10 +501,27 @@ stormTheKeep/
 
 ## Open Questions
 
-1. **Copilot CLI Availability**: What happens if `copilot.exe` is not installed? Should we provide a fallback or clear error message?
+### Resolved ✅
 
-2. **Rate Limiting**: Should we implement rate limiting for copilot.exe invocations to prevent API abuse?
+1. **~~Copilot CLI Availability~~**: Handled - falls back to simulated responses with clear error message
 
-3. **Offline Mode**: How should the CLI behave when copilot.exe is unavailable or offline?
+2. **~~Command pass-through~~**: Resolved - all commands pass to Copilot except Storm-specific ones
 
-4. **Multi-file Context**: Should we allow agents to reference specific files from the repository in their responses?
+3. **~~Shell execution~~**: Resolved - enabled via permission system (see [Terminal Mirror Plan](./copilot-terminal-mirror-plan.md))
+
+### Still Open
+
+1. **Rate Limiting**: Should we implement rate limiting for copilot.exe invocations to prevent API abuse?
+- Not at this time.
+
+2. **Offline Mode**: How should the CLI behave when copilot.exe is unavailable or offline?
+- Fail with an error.
+
+3. **Multi-file Context**: Should we allow agents to reference specific files from the repository in their responses?
+- Yes
+
+4. **Permission Memory**: Should we allow "Always allow for this session" to reduce permission fatigue?
+- Yes
+
+5. **MCP Server UI**: Should the UI show which MCP servers are connected via Copilot?
+- Yes

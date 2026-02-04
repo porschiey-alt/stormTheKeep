@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import { Circle } from 'lucide-react';
 import { useCLI } from '@/hooks/useCLI';
+import { usePendingPermission } from '@/stores/cliStore';
 import { Terminal } from './Terminal';
+import PermissionDialog from './PermissionDialog';
 import type { AgentId } from '@/types/agent';
 
 // Agent display config - using arcane blue theme for consistency
@@ -29,10 +31,19 @@ export function EmbeddedTerminal({ agentId, className = '' }: EmbeddedTerminalPr
     isProcessing,
     activeAgent,
     messages,
+    currentThought,
+    terminalMode,
     sendMessage,
+    sendRawInput,
     switchAgent,
     cancelProcessing,
+    resizeTerminal,
+    onPtyOutput,
+    respondToPermission,
   } = useCLI();
+
+  // Get pending permission from store
+  const pendingPermission = usePendingPermission();
 
   // Ensure we're connected to the right agent
   useEffect(() => {
@@ -44,24 +55,35 @@ export function EmbeddedTerminal({ agentId, className = '' }: EmbeddedTerminalPr
   const agentConfig = AGENT_CONFIG[agentId];
 
   return (
-    <div className={`flex flex-col rounded-lg overflow-hidden border border-stone-700 ${className}`}>
-      {/* Header */}
-      <div className={`
-        flex items-center justify-between px-4 py-2
-        bg-gradient-to-r ${agentConfig?.color || 'from-stone-700 to-stone-800'}
-        border-b border-stone-600
-      `}>
+    <>
+      {/* Permission Dialog - shown when Copilot requests permission */}
+      <PermissionDialog
+        permission={pendingPermission}
+        onAllow={() => respondToPermission('approved')}
+        onAllowSession={() => respondToPermission('approved_session')}
+        onDeny={() => respondToPermission('denied')}
+        onCancel={() => respondToPermission('cancelled')}
+        onEdit={(input) => respondToPermission('cancelled', input)}
+      />
+
+      <div className={`flex flex-col rounded-lg overflow-hidden border border-stone-700 ${className}`}>
+        {/* Header */}
+        <div className={`
+          flex items-center justify-between px-4 py-2
+          bg-gradient-to-r ${agentConfig?.color || 'from-stone-700 to-stone-800'}
+          border-b border-stone-600
+        `}>
         <div className="flex items-center gap-2">
           <span className="text-lg">{agentConfig?.emoji}</span>
           <span className="font-medieval text-parchment-200">{agentConfig?.name} Terminal</span>
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Processing indicator */}
+          {/* Processing indicator with thought text */}
           {isProcessing && (
-            <div className="flex items-center gap-1 text-xs text-arcane-400">
-              <div className="w-2 h-2 rounded-full bg-arcane-400 animate-pulse" />
-              <span>Processing...</span>
+            <div className="flex items-center gap-1 text-xs text-arcane-400 max-w-[300px]">
+              <div className="w-2 h-2 rounded-full bg-arcane-400 animate-pulse flex-shrink-0" />
+              <span className="truncate">{currentThought || 'Thinking...'}</span>
             </div>
           )}
 
@@ -83,11 +105,17 @@ export function EmbeddedTerminal({ agentId, className = '' }: EmbeddedTerminalPr
           messages={messages}
           isConnected={isConnected}
           isProcessing={isProcessing}
+          currentThought={currentThought}
+          mode={terminalMode}
           onInput={sendMessage}
+          onRawInput={sendRawInput}
+          onResize={resizeTerminal}
+          onPtyOutput={onPtyOutput}
           onCancel={cancelProcessing}
         />
       </div>
-    </div>
+      </div>
+    </>
   );
 }
 

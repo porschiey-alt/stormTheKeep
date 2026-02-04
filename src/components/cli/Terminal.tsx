@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import type { AgentId } from '@/types/agent';
+import { markdownToAnsi, containsMarkdown } from '@/utils/markdownToAnsi';
 
 // Agent colors and emojis
 const AGENT_THEMES: Record<AgentId, { emoji: string; color: string; name: string }> = {
@@ -22,8 +23,13 @@ interface TerminalProps {
   messages: Array<{ id: string; type: string; content: string; timestamp: Date }>;
   isConnected: boolean;
   isProcessing: boolean;
+  currentThought?: string;
+  mode: 'pty' | 'acp';
   onInput: (input: string) => void;
+  onRawInput?: (data: string) => void;
   onCancel: () => void;
+  onResize?: (cols: number, rows: number) => void;
+  onPtyOutput?: (callback: (data: string) => void) => () => void;
 }
 
 export function Terminal({
@@ -31,8 +37,13 @@ export function Terminal({
   messages,
   isConnected,
   isProcessing,
+  currentThought = '',
+  mode = 'acp',
   onInput,
+  onRawInput,
   onCancel,
+  onResize,
+  onPtyOutput,
 }: TerminalProps) {
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
@@ -46,6 +57,7 @@ export function Terminal({
   const wasProcessingRef = useRef<boolean>(false);
   const lastAgentRef = useRef<AgentId | null>(null);
   const hasWrittenInitialPromptRef = useRef<boolean>(false);
+  const lastThoughtRef = useRef<string>('');
 
   // Initialize terminal
   useEffect(() => {
@@ -132,7 +144,7 @@ export function Terminal({
     writePromptInline();
   }, [activeAgent, writePromptInline]);
 
-  // Start spinner animation for processing
+  // Start spinner animation for processing - shows thoughts as they come in
   const startSpinner = useCallback(() => {
     const term = xtermRef.current;
     if (!term) return;
@@ -143,14 +155,24 @@ export function Terminal({
     }
 
     let frame = 0;
-    // Write initial spinner on new line
-    term.write(`\r\n\x1b[33m${SPINNER_FRAMES[0]} Processing...\x1b[0m`);
+    // Write initial spinner on new line with thought text or "Thinking..."
+    const initialThought = lastThoughtRef.current || 'Thinking...';
+    // Truncate long thoughts to fit terminal width (approximate) with ellipsis animation
+    const displayThought = initialThought.length > 60 
+      ? `${initialThought.slice(0, 56)}…` // Use ellipsis character to indicate truncation
+      : initialThought;
+    term.write(`\r\n\x1b[33m${SPINNER_FRAMES[0]} ${displayThought}\x1b[0m`);
 
-    // Animate spinner
+    // Animate spinner with ellipsis animation for truncated thoughts
     spinnerIntervalRef.current = setInterval(() => {
       frame = (frame + 1) % SPINNER_FRAMES.length;
-      // Move to beginning of line and rewrite
-      term.write(`\r\x1b[33m${SPINNER_FRAMES[frame]} Processing...\x1b[0m`);
+      const thought = lastThoughtRef.current || 'Thinking...';
+      const isTruncated = thought.length > 60;
+      const truncatedThought = isTruncated 
+        ? `${thought.slice(0, 56)}…` // Use ellipsis to show truncation
+        : thought;
+      // Move to beginning of line, clear it, and rewrite with current thought
+      term.write(`\r\x1b[K\x1b[33m${SPINNER_FRAMES[frame]} ${truncatedThought}\x1b[0m`);
     }, 80);
   }, []);
 
@@ -166,12 +188,17 @@ export function Terminal({
       // Clear the spinner line completely
       term.write('\r\x1b[K');
     }
+    // Reset thought ref
+    lastThoughtRef.current = '';
   }, []);
 
   // Write text to terminal (simple, no animation)
   const writeText = useCallback((text: string, color: string) => {
     const term = xtermRef.current;
     if (!term) return;
+
+    // Check if text already contains ANSI codes (from markdown conversion)
+    const hasAnsiCodes = /\x1b\[[0-9;]*m/.test(text);
 
     const colorCode = color === 'white' ? '\x1b[37m' :
                       color === 'cyan' ? '\x1b[36m' :
@@ -182,7 +209,12 @@ export function Terminal({
     // Write each line
     const lines = text.split('\n');
     for (let i = 0; i < lines.length; i++) {
-      term.write(colorCode + lines[i] + '\x1b[0m');
+      // If text already has ANSI codes, write it directly; otherwise apply color
+      if (hasAnsiCodes) {
+        term.write(lines[i]);
+      } else {
+        term.write(colorCode + lines[i] + '\x1b[0m');
+      }
       if (i < lines.length - 1) {
         term.write('\r\n');
       }
@@ -237,6 +269,13 @@ export function Terminal({
     wasProcessingRef.current = isProcessing;
   }, [isProcessing, startSpinner, stopSpinner]);
 
+  // Update thought ref when currentThought changes - the spinner interval reads this
+  useEffect(() => {
+    if (currentThought) {
+      lastThoughtRef.current = currentThought;
+    }
+  }, [currentThought]);
+
   // Handle key input
   useEffect(() => {
     if (!terminalReady) return;
@@ -252,6 +291,14 @@ export function Terminal({
         return;
       }
 
+      // PTY MODE: Send all input directly to the PTY
+      if (mode === 'pty' && onRawInput) {
+        // Send raw input to PTY - it handles everything
+        onRawInput(data);
+        return;
+      }
+
+      // ACP MODE: Handle input locally with buffering
       // Block input when processing (except Ctrl+C to cancel)
       if (isProcessing) {
         if (data === '\x03') {
@@ -346,7 +393,48 @@ export function Terminal({
 
     const disposable = term.onData(handleData);
     return () => disposable.dispose();
-  }, [terminalReady, isConnected, isProcessing, onInput, onCancel, writePrompt, writePromptInline]);
+  }, [terminalReady, isConnected, isProcessing, mode, onInput, onRawInput, onCancel, writePrompt, writePromptInline]);
+
+  // PTY MODE: Subscribe to PTY output and write directly to terminal
+  useEffect(() => {
+    if (!terminalReady || mode !== 'pty' || !onPtyOutput) return;
+    
+    const term = xtermRef.current;
+    if (!term) return;
+    
+    // Subscribe to PTY output - write raw output directly to xterm
+    const unsubscribe = onPtyOutput((data: string) => {
+      term.write(data);
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [terminalReady, mode, onPtyOutput]);
+
+  // PTY MODE: Handle terminal resize
+  useEffect(() => {
+    if (!terminalReady || mode !== 'pty' || !onResize) return;
+    
+    const term = xtermRef.current;
+    const fitAddon = fitAddonRef.current;
+    if (!term || !fitAddon) return;
+
+    // Send initial size
+    onResize(term.cols, term.rows);
+
+    // Send resize on terminal resize
+    const resizeObserver = new ResizeObserver(() => {
+      fitAddon.fit();
+      onResize(term.cols, term.rows);
+    });
+
+    if (terminalRef.current) {
+      resizeObserver.observe(terminalRef.current);
+    }
+
+    return () => resizeObserver.disconnect();
+  }, [terminalReady, mode, onResize]);
 
   // Handle agent change - clear and show welcome
   useEffect(() => {
@@ -356,8 +444,6 @@ export function Terminal({
     // Only reset when agent actually changes
     if (lastAgentRef.current === activeAgent) return;
     lastAgentRef.current = activeAgent;
-
-    console.log(`🖥️ Terminal: Agent changed to ${activeAgent}`);
 
     // Clear terminal
     term.clear();
@@ -389,29 +475,35 @@ export function Terminal({
     const newMessages = messages.slice(lastMessageCountRef.current);
     if (newMessages.length === 0) return;
     
-    console.log(`🖥️ Terminal: Processing ${newMessages.length} new messages`);
     lastMessageCountRef.current = messages.length;
 
     // Process messages sequentially (async for animation)
     const processMessages = async () => {
       for (const msg of newMessages) {
-        console.log(`🖥️ Terminal: Message type=${msg.type}, content=${msg.content.substring(0, 50)}...`);
         switch (msg.type) {
           case 'user':
             // User messages are already echoed via input - no need to display again
             break;
           case 'agent':
-            // Agent response - clear spinner line, animate response, then prompt
+            // Agent response - clear spinner line, convert markdown, animate response, then prompt
             stopSpinner();
             term.write('\r\n');
-            await animateText(msg.content);
+            // Convert markdown to ANSI if content contains markdown
+            const formattedContent = containsMarkdown(msg.content)
+              ? markdownToAnsi(msg.content)
+              : msg.content;
+            await animateText(formattedContent);
             writePrompt();
             break;
           case 'system':
             // System messages - write on new line, then show prompt again
             // Clear current line first (in case we're on the prompt line)
             term.write('\r\x1b[K');
-            writeText(msg.content, 'cyan');
+            // System messages may also contain markdown
+            const formattedSystem = containsMarkdown(msg.content)
+              ? markdownToAnsi(msg.content)
+              : msg.content;
+            writeText(formattedSystem, 'cyan');
             writePrompt();
             break;
           case 'error':
