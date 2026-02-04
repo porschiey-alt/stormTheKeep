@@ -97,6 +97,51 @@ interface PendingPermission {
   timeoutId: NodeJS.Timeout;
 }
 
+/**
+ * ACP SDK SessionUpdate type extensions
+ * These types extend the base ACP SDK types for better type safety
+ */
+interface ACPAgentMessageChunk {
+  sessionUpdate: 'agent_message_chunk';
+  content?: {
+    type: 'text';
+    text: string;
+  };
+}
+
+interface ACPToolCallStart {
+  sessionUpdate: 'tool_call_start';
+  toolName?: string;
+  callId?: string;
+}
+
+interface ACPToolCallOutput {
+  sessionUpdate: 'tool_call_output';
+  output?: string;
+  callId?: string;
+}
+
+interface ACPToolCallEnd {
+  sessionUpdate: 'tool_call_end';
+  callId?: string;
+}
+
+interface ACPToolCallError {
+  sessionUpdate: 'tool_call_error';
+  error?: string;
+  callId?: string;
+}
+
+interface ACPAgentThoughtChunk {
+  sessionUpdate: 'agent_thought_chunk';
+  content?: {
+    type: 'text';
+    text: string;
+  };
+}
+
+type ACPSessionUpdate = ACPAgentMessageChunk | ACPToolCallStart | ACPToolCallOutput | ACPToolCallEnd | ACPToolCallError | ACPAgentThoughtChunk;
+
 interface ACPSession {
   agentId: AgentId;
   process: ChildProcess | null;
@@ -114,8 +159,12 @@ interface CopilotBridgeOptions {
   permissionTimeoutMs?: number;
 }
 
-// Permission timeout default: 60 seconds
-const DEFAULT_PERMISSION_TIMEOUT_MS = 60000;
+// Permission timeout default: 60 seconds (overridable via COPILOT_PERMISSION_TIMEOUT_MS env var)
+const DEFAULT_PERMISSION_TIMEOUT_MS = (() => {
+  const envValue = process.env.COPILOT_PERMISSION_TIMEOUT_MS;
+  const parsed = envValue ? Number.parseInt(envValue, 10) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 60000;
+})();
 
 /**
  * CopilotBridge manages communication with GitHub Copilot CLI via ACP protocol
@@ -126,9 +175,6 @@ const DEFAULT_PERMISSION_TIMEOUT_MS = 60000;
  * - Tool execution event streaming
  * - Full pass-through of Copilot commands
  */
-// Global singleton holder to survive hot reloads
-let globalCopilotBridge: CopilotBridge | null = null;
-
 export class CopilotBridge extends EventEmitter {
   private sessions: Map<AgentId, ACPSession> = new Map();
   private agentDefinitions: Map<string, AgentDefinition> = new Map();
@@ -313,7 +359,7 @@ export class CopilotBridge extends EventEmitter {
     
     return {
       id,
-      agentId: 'lorekeeper', // Will be set by caller
+      agentId: 'lorekeeper', // Default to 'lorekeeper'; callers MUST override this if a different agent initiated the request.
       type: permissionType,
       description: title,
       command: command || (permissionType === 'shell_command' ? title : undefined),
@@ -519,59 +565,57 @@ export class CopilotBridge extends EventEmitter {
        * ACP SDK uses SessionNotification with update: SessionUpdate
        */
       sessionUpdate: async (params: acp.SessionNotification): Promise<void> => {
-        const update = params.update;
-        const updateType = (update as any).sessionUpdate;
+        const update = params.update as ACPSessionUpdate;
+        const updateType = update.sessionUpdate;
 
         switch (updateType) {
           case 'agent_message_chunk': {
-            const content = (update as any).content;
-            if (content?.type === 'text' && session.onChunkCallback) {
-              session.onChunkCallback(content.text);
+            const chunk = update as ACPAgentMessageChunk;
+            if (chunk.content?.type === 'text' && session.onChunkCallback) {
+              session.onChunkCallback(chunk.content.text);
             }
             break;
           }
 
           case 'tool_call_start': {
-            const toolUpdate = update as any;
-            console.log(`🔧 Tool started: ${toolUpdate.toolName || 'unknown'}`);
+            const toolStart = update as ACPToolCallStart;
+            console.log(`🔧 Tool started: ${toolStart.toolName || 'unknown'}`);
             this.emit('tool-start', {
               agentId: session.agentId,
-              tool: toolUpdate.toolName || 'unknown',
-              callId: toolUpdate.callId,
+              tool: toolStart.toolName || 'unknown',
+              callId: toolStart.callId,
             });
             
             // Optionally stream a notification to the terminal
             if (session.onChunkCallback) {
-              session.onChunkCallback(`\n⚡ Running: ${toolUpdate.toolName || 'tool'}...\n`);
+              session.onChunkCallback(`\n⚡ Running: ${toolStart.toolName || 'tool'}...\n`);
             }
             break;
           }
 
           case 'tool_call_output': {
-            const outputUpdate = update as any;
+            const toolOutput = update as ACPToolCallOutput;
             console.log(`📤 Tool output received`);
             
             // Stream tool output to terminal
-            if (outputUpdate.output && session.onChunkCallback) {
-              session.onChunkCallback(`\n--- Output ---\n${outputUpdate.output}\n--------------\n`);
+            if (toolOutput.output && session.onChunkCallback) {
+              session.onChunkCallback(`\n--- Output ---\n${toolOutput.output}\n--------------\n`);
             }
             
             this.emit('tool-output', {
               agentId: session.agentId,
-              output: outputUpdate.output,
-              callId: outputUpdate.callId,
+              output: toolOutput.output,
+              callId: toolOutput.callId,
             });
             break;
           }
 
           case 'tool_call_end': {
-            const endUpdate = update as any;
-            console.log(`✅ Tool ended: ${endUpdate.toolName || 'unknown'} (success: ${endUpdate.success})`);
+            const toolEnd = update as ACPToolCallEnd;
+            console.log(`✅ Tool ended (callId: ${toolEnd.callId})`);
             this.emit('tool-end', {
               agentId: session.agentId,
-              tool: endUpdate.toolName || 'unknown',
-              success: endUpdate.success,
-              callId: endUpdate.callId,
+              callId: toolEnd.callId,
             });
             break;
           }

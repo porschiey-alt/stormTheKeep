@@ -157,15 +157,20 @@ export function Terminal({
     let frame = 0;
     // Write initial spinner on new line with thought text or "Thinking..."
     const initialThought = lastThoughtRef.current || 'Thinking...';
-    // Truncate long thoughts to fit terminal width (approximate)
-    const displayThought = initialThought.length > 60 ? initialThought.slice(0, 57) + '...' : initialThought;
+    // Truncate long thoughts to fit terminal width (approximate) with ellipsis animation
+    const displayThought = initialThought.length > 60 
+      ? `${initialThought.slice(0, 56)}…` // Use ellipsis character to indicate truncation
+      : initialThought;
     term.write(`\r\n\x1b[33m${SPINNER_FRAMES[0]} ${displayThought}\x1b[0m`);
 
-    // Animate spinner
+    // Animate spinner with ellipsis animation for truncated thoughts
     spinnerIntervalRef.current = setInterval(() => {
       frame = (frame + 1) % SPINNER_FRAMES.length;
       const thought = lastThoughtRef.current || 'Thinking...';
-      const truncatedThought = thought.length > 60 ? thought.slice(0, 57) + '...' : thought;
+      const isTruncated = thought.length > 60;
+      const truncatedThought = isTruncated 
+        ? `${thought.slice(0, 56)}…` // Use ellipsis to show truncation
+        : thought;
       // Move to beginning of line, clear it, and rewrite with current thought
       term.write(`\r\x1b[K\x1b[33m${SPINNER_FRAMES[frame]} ${truncatedThought}\x1b[0m`);
     }, 80);
@@ -396,8 +401,6 @@ export function Terminal({
     
     const term = xtermRef.current;
     if (!term) return;
-
-    console.log('📺 Subscribing to PTY output');
     
     // Subscribe to PTY output - write raw output directly to xterm
     const unsubscribe = onPtyOutput((data: string) => {
@@ -405,7 +408,6 @@ export function Terminal({
     });
 
     return () => {
-      console.log('📺 Unsubscribing from PTY output');
       unsubscribe();
     };
   }, [terminalReady, mode, onPtyOutput]);
@@ -443,8 +445,6 @@ export function Terminal({
     if (lastAgentRef.current === activeAgent) return;
     lastAgentRef.current = activeAgent;
 
-    console.log(`🖥️ Terminal: Agent changed to ${activeAgent}`);
-
     // Clear terminal
     term.clear();
     
@@ -475,13 +475,11 @@ export function Terminal({
     const newMessages = messages.slice(lastMessageCountRef.current);
     if (newMessages.length === 0) return;
     
-    console.log(`🖥️ Terminal: Processing ${newMessages.length} new messages`);
     lastMessageCountRef.current = messages.length;
 
     // Process messages sequentially (async for animation)
     const processMessages = async () => {
       for (const msg of newMessages) {
-        console.log(`🖥️ Terminal: Message type=${msg.type}, content=${msg.content.substring(0, 50)}...`);
         switch (msg.type) {
           case 'user':
             // User messages are already echoed via input - no need to display again

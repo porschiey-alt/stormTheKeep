@@ -8,11 +8,13 @@ import { fileURLToPath } from 'url';
 // PTY manager type for type safety
 type PTYManagerType = typeof import('./services/ptyManager.js').ptyManager;
 
-// PTY manager is disabled due to node-pty Windows AttachConsole issues
-// The ACP mode provides full Copilot functionality including permissions
-// TODO: Re-enable PTY mode when node-pty Windows issues are resolved
+// PTY manager is temporarily disabled due to node-pty Windows AttachConsole issues.
+// The ACP mode provides full Copilot functionality including permissions.
+// TODO (review by 2025-12-31): Re-enable PTY mode and fully restore node-pty usage once
+//       the Windows AttachConsole issues are resolved and verified upstream. Until then,
+//       node-pty remains a dependency intentionally for planned PTY support.
 const ptyManager: PTYManagerType | null = null;
-console.log('ℹ️ PTY mode disabled - using ACP mode for Copilot integration');
+console.log('ℹ️ PTY mode currently disabled due to node-pty Windows AttachConsole issues - using ACP mode for Copilot integration');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,10 +44,11 @@ interface PermissionResponsePayload {
   editedInput?: string;
 }
 
-interface ResizePayload {
-  cols: number;
-  rows: number;
-}
+// PTY mode is currently disabled - this payload is unused but kept for future PTY support
+// interface ResizePayload {
+//   cols: number;
+//   rows: number;
+// }
 
 // Storm-the-Keep specific commands - only these are intercepted
 const STORM_COMMANDS = ['quest', 'hint', 'verify', 'switch', 'history', 'clear', 'mode'];
@@ -189,42 +192,44 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     // Default to ACP mode (more reliable across platforms)
     let currentMode: TerminalMode = 'acp';
     
-    // Set up PTY event listeners for this connection (only if PTY is available)
-    const onPtyOutput = (data: { agentId: AgentId; data: string; isRaw: boolean }) => {
-      if (data.agentId === currentAgent && currentMode === 'pty') {
-        sendMessage(ws, 'pty-output', {
-          agentId: data.agentId,
-          data: data.data,
-        });
-      }
-    };
+    // PTY event listeners (disabled - PTY mode currently unavailable)
+    // When PTY mode is re-enabled, uncomment these handlers:
+    // const onPtyOutput = (data: { agentId: AgentId; data: string; isRaw: boolean }) => {
+    //   if (data.agentId === currentAgent && currentMode === 'pty') {
+    //     sendMessage(ws, 'pty-output', {
+    //       agentId: data.agentId,
+    //       data: data.data,
+    //     });
+    //   }
+    // };
+    // 
+    // const onPtyReady = (data: { agentId: AgentId }) => {
+    //   if (data.agentId === currentAgent) {
+    //     sendMessage(ws, 'pty-ready', { agentId: data.agentId });
+    //   }
+    // };
+    // 
+    // const onPtyPermissionPrompt = (data: { agentId: AgentId; data: string }) => {
+    //   if (data.agentId === currentAgent) {
+    //     sendMessage(ws, 'pty-permission-prompt', {
+    //       agentId: data.agentId,
+    //       prompt: data.data,
+    //     });
+    //   }
+    // };
+    // 
+    // const onPtyExit = (data: { agentId: AgentId; exitCode: number; signal: number | undefined }) => {
+    //   sendMessage(ws, 'pty-exit', data);
+    // };
     
-    const onPtyReady = (data: { agentId: AgentId }) => {
-      if (data.agentId === currentAgent) {
-        sendMessage(ws, 'pty-ready', { agentId: data.agentId });
-      }
-    };
-    
-    const onPtyPermissionPrompt = (data: { agentId: AgentId; data: string }) => {
-      if (data.agentId === currentAgent) {
-        sendMessage(ws, 'pty-permission-prompt', {
-          agentId: data.agentId,
-          prompt: data.data,
-        });
-      }
-    };
-    
-    const onPtyExit = (data: { agentId: AgentId; exitCode: number; signal: number | undefined }) => {
-      sendMessage(ws, 'pty-exit', data);
-    };
-    
-    // Subscribe to PTY manager events (only if available)
-    if (ptyManager) {
-      ptyManager.on('output', onPtyOutput);
-      ptyManager.on('ready', onPtyReady);
-      ptyManager.on('permission-prompt', onPtyPermissionPrompt);
-      ptyManager.on('exit', onPtyExit);
-    }
+    // Subscribe to PTY manager events (disabled - PTY mode currently unavailable)
+    // When PTY mode is re-enabled, uncomment the following:
+    // if (ptyManager) {
+    //   ptyManager.on('output', onPtyOutput);
+    //   ptyManager.on('ready', onPtyReady);
+    //   ptyManager.on('permission-prompt', onPtyPermissionPrompt);
+    //   ptyManager.on('exit', onPtyExit);
+    // }
     
     // Set up ACP event listeners (for permission requests in ACP mode)
     const onPermissionRequest = (request: PermissionRequest) => {
@@ -300,16 +305,16 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
             console.log(`📦 Initializing session for ${agentId} in ${currentMode} mode`);
             
             try {
-              if (currentMode === 'pty' && ptyManager) {
-                // Initialize PTY session
-                await ptyManager.getOrCreateSession(agentId);
-                sendMessage(ws, 'session-ready', { agentId, mode: 'pty' });
-              } else {
-                // Initialize ACP session
-                const initialized = await copilotBridge.initializeSession(agentId);
-                if (initialized) {
-                  sendMessage(ws, 'session-ready', { agentId, mode: 'acp' });
-                }
+              // PTY mode is currently disabled - always use ACP mode
+              if (currentMode === 'pty') {
+                sendMessage(ws, 'error', { message: 'PTY mode is currently disabled. Using ACP mode instead.' });
+                currentMode = 'acp';
+              }
+              
+              // Initialize ACP session
+              const initialized = await copilotBridge.initializeSession(agentId);
+              if (initialized) {
+                sendMessage(ws, 'session-ready', { agentId, mode: 'acp' });
               }
             } catch (error) {
               console.error('Error initializing session:', error);
@@ -345,19 +350,14 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
                 currentMode = result.newMode;
                 sendMessage(ws, 'mode-changed', { mode: currentMode });
                 
-                // Initialize session in new mode
-                if (currentMode === 'pty' && ptyManager) {
-                  await ptyManager.getOrCreateSession(currentAgent);
-                  sendMessage(ws, 'session-ready', { agentId: currentAgent, mode: 'pty' });
+                // PTY mode is currently disabled - always use ACP
+                if (currentMode === 'pty') {
+                  sendMessage(ws, 'error', { message: 'PTY mode is currently disabled. Using ACP mode instead.' });
+                  currentMode = 'acp';
                 }
               }
-            } else if (currentMode === 'pty' && ptyManager) {
-              // PTY mode - send directly to PTY
-              const session = await ptyManager.getOrCreateSession(agentId);
-              if (session) {
-                ptyManager.writeLine(agentId, parsed.content!);
-              }
             } else {
+              // PTY mode is currently disabled - always use ACP mode
               // ACP mode - send through copilotBridge
               await copilotBridge.sendMessage(
                 agentId,
@@ -389,18 +389,14 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
           
           case 'pty-input': {
             // Raw PTY input (for things like arrow keys, ctrl sequences)
-            const { agentId, data } = message.payload as { agentId: AgentId; data: string };
-            if (currentMode === 'pty' && ptyManager) {
-              ptyManager.write(agentId, data);
-            }
+            // PTY mode is currently disabled
+            sendMessage(ws, 'error', { message: 'PTY mode is currently disabled' });
             break;
           }
           
           case 'pty-resize': {
-            const { cols, rows } = message.payload as ResizePayload;
-            if (currentMode === 'pty' && ptyManager) {
-              ptyManager.resize(currentAgent, cols, rows);
-            }
+            // PTY mode is currently disabled
+            // No-op: ACP mode doesn't require terminal resize handling
             break;
           }
           
@@ -408,16 +404,43 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
             if (currentMode === 'acp') {
               // ACP mode permission response
               const { permissionId, outcome, editedInput } = message.payload as PermissionResponsePayload;
-              copilotBridge.resolvePermission(permissionId, outcome, editedInput);
-            } else if (ptyManager) {
-              // PTY mode - send y/n directly (or custom input if provided)
-              const { outcome, editedInput } = message.payload as PermissionResponsePayload;
-              if (editedInput) {
-                // User provided alternative input
-                ptyManager.writeLine(currentAgent, editedInput);
+              
+              if (editedInput && (outcome === 'approved' || outcome === 'approved_session')) {
+                // User provided edited input - cancel the original permission and send the edited command
+                copilotBridge.resolvePermission(permissionId, 'cancelled', editedInput);
+                
+                // Send the edited command as a new message
+                await copilotBridge.sendMessage(
+                  currentAgent,
+                  editedInput,
+                  (chunk: string) => {
+                    sendMessage(ws, 'output', {
+                      agentId: currentAgent,
+                      content: chunk,
+                      isComplete: false,
+                    });
+                  },
+                  () => {
+                    sendMessage(ws, 'output', {
+                      agentId: currentAgent,
+                      content: '',
+                      isComplete: true,
+                    });
+                  },
+                  (error: Error) => {
+                    sendMessage(ws, 'error', {
+                      agentId: currentAgent,
+                      message: error.message,
+                    });
+                  }
+                );
               } else {
-                ptyManager.respondToPermission(currentAgent, outcome === 'approved' || outcome === 'approved_session');
+                // Normal permission resolution
+                copilotBridge.resolvePermission(permissionId, outcome, editedInput);
               }
+            } else {
+              // PTY mode is currently disabled
+              sendMessage(ws, 'error', { message: 'PTY mode is currently disabled' });
             }
             break;
           }
@@ -441,12 +464,8 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
           }
           
           case 'cancel': {
-            if (currentMode === 'pty' && ptyManager) {
-              // Send Ctrl+C to PTY
-              ptyManager.write(currentAgent, '\x03');
-            } else {
-              copilotBridge.cancelProcessing(currentAgent);
-            }
+            // PTY mode is currently disabled; always cancel via Copilot bridge
+            copilotBridge.cancelProcessing(currentAgent);
             sendMessage(ws, 'cancelled', { agentId: currentAgent });
             break;
           }
@@ -472,13 +491,7 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     ws.on('close', () => {
       console.log('🔌 CLI WebSocket client disconnected');
       
-      // Unsubscribe from PTY events (if PTY was available)
-      if (ptyManager) {
-        ptyManager.off('output', onPtyOutput);
-        ptyManager.off('ready', onPtyReady);
-        ptyManager.off('permission-prompt', onPtyPermissionPrompt);
-        ptyManager.off('exit', onPtyExit);
-      }
+      // PTY mode is currently disabled - no PTY event cleanup needed
       
       // Unsubscribe from ACP events
       copilotBridge.off('permission-request', onPermissionRequest);

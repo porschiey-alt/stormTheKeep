@@ -2,6 +2,14 @@ import { EventEmitter } from 'events';
 import type { AgentDefinition } from './agentsParser.js';
 export type AgentId = 'lorekeeper' | 'blacksmith' | 'boredguy' | 'protege' | 'wizard';
 /**
+ * ACP Permission Option
+ */
+export interface PermissionOption {
+    kind: 'allow_once' | 'allow_always' | 'deny' | 'custom';
+    name: string;
+    optionId: string;
+}
+/**
  * Permission request that will be sent to the frontend
  */
 export interface PermissionRequest {
@@ -13,12 +21,23 @@ export interface PermissionRequest {
     path?: string;
     toolName?: string;
     timestamp: Date;
+    /** ACP options for this permission (allow_once, allow_always, etc.) */
+    options?: PermissionOption[];
 }
 interface CopilotBridgeOptions {
     copilotPath?: string;
     workingDirectory?: string;
     permissionTimeoutMs?: number;
 }
+/**
+ * CopilotBridge manages communication with GitHub Copilot CLI via ACP protocol
+ *
+ * Features:
+ * - Per-agent sessions with conversation history
+ * - Permission request handling with user approval flow
+ * - Tool execution event streaming
+ * - Full pass-through of Copilot commands
+ */
 export declare class CopilotBridge extends EventEmitter {
     private sessions;
     private agentDefinitions;
@@ -40,13 +59,14 @@ export declare class CopilotBridge extends EventEmitter {
     /**
      * Format permission parameters into a human-readable description
      * ACP SDK uses options array with kind, name, and optionId
+     * The actual action details are in params.toolCall
      */
     private formatPermissionDescription;
     /**
      * Resolve a pending permission request
      * ACP SDK expects outcome to be "cancelled" or "selected" with optionId
      */
-    resolvePermission(permissionId: string, outcome: 'approved' | 'denied' | 'cancelled'): boolean;
+    resolvePermission(permissionId: string, outcome: 'approved' | 'approved_session' | 'denied' | 'cancelled', editedInput?: string): boolean;
     /**
      * Initialize or get an ACP session for an agent
      */

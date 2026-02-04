@@ -89,9 +89,9 @@ export function markdownToAnsi(markdown: string): string {
   result = result.replace(/\*\*([^*]+)\*\*/g, `${ANSI.bold}$1${ANSI.reset}`);
   result = result.replace(/__([^_]+)__/g, `${ANSI.bold}$1${ANSI.reset}`);
 
-  // Italic *text* or _text_ (but not inside words)
-  result = result.replace(/(?<![\\w${PLACEHOLDER_PREFIX}])\*([^*]+)\*(?!\w)/g, `${ANSI.italic}$1${ANSI.reset}`);
-  result = result.replace(/(?<![\\w${PLACEHOLDER_PREFIX}])_([^_]+)_(?!\w)/g, `${ANSI.italic}$1${ANSI.reset}`);
+  // Italic *text* or _text_ (but not inside words or immediately after placeholder prefix)
+  result = result.replace(/(?<!\w|\x00\x01)\*([^*]+)\*(?!\w)/g, `${ANSI.italic}$1${ANSI.reset}`);
+  result = result.replace(/(?<!\w|\x00\x01)_([^_]+)_(?!\w)/g, `${ANSI.italic}$1${ANSI.reset}`);
 
   // Strikethrough ~~text~~
   result = result.replace(/~~([^~]+)~~/g, `${ANSI.strikethrough}$1${ANSI.reset}`);
@@ -101,8 +101,8 @@ export function markdownToAnsi(markdown: string): string {
     `${ANSI.cyan}${ANSI.underline}$1${ANSI.reset} ${ANSI.dim}($2)${ANSI.reset}`);
 
   // Horizontal rules --- or *** or ___
-  result = result.replace(/^(-{3,}|\*{3,}|_{3,})$/gm, 
-    `${ANSI.dim}${'─'.repeat(40)}${ANSI.reset}`);
+  result = result.replace(/^(-{3,}|\*{3,}|_{3,})$/gm, (match) => 
+    `${ANSI.dim}${'─'.repeat(match.length)}${ANSI.reset}`);
 
   // Blockquotes > text
   result = result.replace(/^>\s*(.*)$/gm, 
@@ -193,7 +193,8 @@ function formatTable(tableLines: string[]): string[] {
     const line = tableLines[i];
     
     // Check if this is the separator row (|---|---|)
-    if (/^\s*\|[\s:-]+\|\s*$/.test(line) && !/[^|:\s-]/.test(line)) {
+    // Must contain only pipes, colons, dashes, and whitespace
+    if (/^\s*\|[\s:-]+\|\s*$/.test(line) && /^[\s|:-]+$/.test(line)) {
       separatorIndex = i;
       continue; // Skip separator row
     }
@@ -223,9 +224,11 @@ function formatTable(tableLines: string[]): string[] {
 
   // Build formatted table
   const result: string[] = [];
-  const totalWidth = colWidths.reduce((a, b) => a + b, 0) + (colCount * 3) + 1;
+  // Total width calculation: sum of column widths + spaces around each column (2 per column) + pipes between and at ends
+  // Example for 2 cols: | col1 | col2 | = (col1_width + col2_width) + (2*2) + 3 pipes
+  const totalWidth = colWidths.reduce((a, b) => a + b, 0) + (colCount * 2) + (colCount + 1);
 
-  // Top border
+  // Top border (exclude corner characters)
   result.push(`${ANSI.dim}┌${'─'.repeat(totalWidth - 2)}┐${ANSI.reset}`);
 
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
@@ -266,6 +269,7 @@ function formatTable(tableLines: string[]): string[] {
 
 /**
  * Format a code block with syntax highlighting hints
+ * Widths are calculated dynamically based on content length
  */
 function formatCodeBlock(block: string): string {
   // Extract language and code
@@ -274,14 +278,20 @@ function formatCodeBlock(block: string): string {
 
   const [, language, code] = match;
   const lines = code.trim().split('\n');
+  
+  // Calculate dynamic width based on longest line (with reasonable min/max)
+  const maxLineLength = Math.max(...lines.map(line => line.length), language?.length || 0);
+  const borderWidth = Math.min(Math.max(maxLineLength + 4, 40), 120); // Min 40, max 120 chars
 
   const result: string[] = [];
   
   // Header with language
   if (language) {
-    result.push(`${ANSI.dim}┌─ ${ANSI.cyan}${language}${ANSI.dim} ${'─'.repeat(30)}┐${ANSI.reset}`);
+    const langLabel = ` ${language} `;
+    const remainingWidth = borderWidth - langLabel.length - 2; // -2 for "┌─"
+    result.push(`${ANSI.dim}┌─${ANSI.cyan}${langLabel}${ANSI.dim}${'─'.repeat(Math.max(0, remainingWidth))}┐${ANSI.reset}`);
   } else {
-    result.push(`${ANSI.dim}┌${'─'.repeat(40)}┐${ANSI.reset}`);
+    result.push(`${ANSI.dim}┌${'─'.repeat(borderWidth)}┐${ANSI.reset}`);
   }
 
   // Code lines
@@ -290,7 +300,7 @@ function formatCodeBlock(block: string): string {
   }
 
   // Footer
-  result.push(`${ANSI.dim}└${'─'.repeat(40)}┘${ANSI.reset}`);
+  result.push(`${ANSI.dim}└${'─'.repeat(borderWidth)}┘${ANSI.reset}`);
 
   return result.join('\n');
 }
