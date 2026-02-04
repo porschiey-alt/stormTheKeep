@@ -286,6 +286,10 @@ Storm the Keep is designed to work with AI coding assistants, particularly [Roo 
 
 MIT
 
+## 👥 Contributors
+
+- **Brandon Hush** - Primary Contributor
+
 ## 🙏 Acknowledgments
 
 Inspired by [Block's Champion's Program](https://engineering.block.xyz/blog/ai-assisted-development-at-block) and the R.P.I. methodology for AI-assisted development.
