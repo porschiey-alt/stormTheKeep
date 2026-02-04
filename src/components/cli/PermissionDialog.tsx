@@ -47,7 +47,8 @@ export default function PermissionDialog({
       return;
     }
 
-    switch (e.key.toLowerCase()) {
+    const lowerKey = e.key.toLowerCase();
+    switch (lowerKey) {
       case 'y':
         e.preventDefault();
         onAllow();
@@ -65,10 +66,12 @@ export default function PermissionDialog({
         setShowEditInput(true);
         setEditValue(permission.command || '');
         break;
-      case 'escape':
-        e.preventDefault();
-        onCancel();
-        break;
+    }
+    
+    // Handle Escape separately (not lowercased)
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onCancel();
     }
   }, [permission, showEditInput, onAllow, onAllowSession, onDeny, onCancel]);
 

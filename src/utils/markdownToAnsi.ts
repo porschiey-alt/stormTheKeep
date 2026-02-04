@@ -89,9 +89,9 @@ export function markdownToAnsi(markdown: string): string {
   result = result.replace(/\*\*([^*]+)\*\*/g, `${ANSI.bold}$1${ANSI.reset}`);
   result = result.replace(/__([^_]+)__/g, `${ANSI.bold}$1${ANSI.reset}`);
 
-  // Italic *text* or _text_ (but not inside words)
-  result = result.replace(/(?<![\\w${PLACEHOLDER_PREFIX}])\*([^*]+)\*(?!\w)/g, `${ANSI.italic}$1${ANSI.reset}`);
-  result = result.replace(/(?<![\\w${PLACEHOLDER_PREFIX}])_([^_]+)_(?!\w)/g, `${ANSI.italic}$1${ANSI.reset}`);
+  // Italic *text* or _text_ (but not inside words or immediately after placeholder prefix)
+  result = result.replace(/(?<!\w|\x00\x01)\*([^*]+)\*(?!\w)/g, `${ANSI.italic}$1${ANSI.reset}`);
+  result = result.replace(/(?<!\w|\x00\x01)_([^_]+)_(?!\w)/g, `${ANSI.italic}$1${ANSI.reset}`);
 
   // Strikethrough ~~text~~
   result = result.replace(/~~([^~]+)~~/g, `${ANSI.strikethrough}$1${ANSI.reset}`);
@@ -101,8 +101,8 @@ export function markdownToAnsi(markdown: string): string {
     `${ANSI.cyan}${ANSI.underline}$1${ANSI.reset} ${ANSI.dim}($2)${ANSI.reset}`);
 
   // Horizontal rules --- or *** or ___
-  result = result.replace(/^(-{3,}|\*{3,}|_{3,})$/gm, 
-    `${ANSI.dim}${'─'.repeat(40)}${ANSI.reset}`);
+  result = result.replace(/^(-{3,}|\*{3,}|_{3,})$/gm, (match) => 
+    `${ANSI.dim}${'─'.repeat(match.length)}${ANSI.reset}`);
 
   // Blockquotes > text
   result = result.replace(/^>\s*(.*)$/gm, 
@@ -193,7 +193,8 @@ function formatTable(tableLines: string[]): string[] {
     const line = tableLines[i];
     
     // Check if this is the separator row (|---|---|)
-    if (/^\s*\|[\s:-]+\|\s*$/.test(line) && !/[^|:\s-]/.test(line)) {
+    // Must contain only pipes, colons, dashes, and whitespace
+    if (/^\s*\|[\s:-]+\|\s*$/.test(line) && /^[\s|:-]+$/.test(line)) {
       separatorIndex = i;
       continue; // Skip separator row
     }

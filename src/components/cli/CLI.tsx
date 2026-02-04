@@ -23,24 +23,10 @@ interface CLIProps {
 }
 
 export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps) {
-  console.log('CLI.tsx: Component rendering');
-  
   const [isMinimized, setIsMinimized] = useState(defaultMinimized);
   const [isMaximized, setIsMaximized] = useState(false);
   const [height, setHeight] = useState(defaultHeight);
   const [isDragging, setIsDragging] = useState(false);
-  
-  // Add manual debug subscription to verify store is working
-  useEffect(() => {
-    console.log('CLI.tsx: Setting up manual store subscription');
-    const unsub = useCLIStore.subscribe((state) => {
-      console.log('CLI.tsx: Store subscription fired! pendingPermission:', state.pendingPermission);
-    });
-    return () => {
-      console.log('CLI.tsx: Cleaning up manual store subscription');
-      unsub();
-    };
-  }, []);
   
   const {
     isConnected,
@@ -63,12 +49,6 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
   // Get pendingPermission directly from store to ensure proper subscription
   // This selector subscribes to the specific slice of state
   const pendingPermission = usePendingPermission();
-  console.log('CLI.tsx: usePendingPermission() returned:', pendingPermission);
-
-  // Debug: Log when pendingPermission changes
-  useEffect(() => {
-    console.log('CLI.tsx: pendingPermission useEffect triggered:', pendingPermission);
-  }, [pendingPermission]);
 
   const { party } = useGameStore();
   const unlockedAgents = party.unlockedAgents;

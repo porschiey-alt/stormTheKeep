@@ -5,8 +5,8 @@ import type { CLIMessage, AgentDefinition, CLIState, CLIActions, PermissionReque
 // Generate unique message ID
 const generateId = () => `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
-// Sentence ending regex - matches ., !, or ? followed by space or end of string
-const SENTENCE_END_REGEX = /[.!?](?:\s|$)/;
+// Sentence ending regex - matches ., !, or ? optionally followed by closing quotes/parentheses, then space or end of string
+const SENTENCE_END_REGEX = /[.!?](?:["')])?(?:\s|$)/;
 
 // CLI Store - sessions persist in memory only during browser session
 interface CLIStore extends CLIState, CLIActions {
@@ -167,9 +167,7 @@ export const useCLIStore = create<CLIStore>()(
     },
 
     setPendingPermission: (permission: PermissionRequest | null) => {
-      console.log('cliStore: setPendingPermission called with:', permission);
       set({ pendingPermission: permission });
-      console.log('cliStore: After set, state.pendingPermission:', useCLIStore.getState().pendingPermission);
     },
 
     setThoughtChunk: (text: string) => {

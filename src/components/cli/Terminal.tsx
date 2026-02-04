@@ -396,8 +396,6 @@ export function Terminal({
     
     const term = xtermRef.current;
     if (!term) return;
-
-    console.log('📺 Subscribing to PTY output');
     
     // Subscribe to PTY output - write raw output directly to xterm
     const unsubscribe = onPtyOutput((data: string) => {
@@ -405,7 +403,6 @@ export function Terminal({
     });
 
     return () => {
-      console.log('📺 Unsubscribing from PTY output');
       unsubscribe();
     };
   }, [terminalReady, mode, onPtyOutput]);
@@ -443,8 +440,6 @@ export function Terminal({
     if (lastAgentRef.current === activeAgent) return;
     lastAgentRef.current = activeAgent;
 
-    console.log(`🖥️ Terminal: Agent changed to ${activeAgent}`);
-
     // Clear terminal
     term.clear();
     
@@ -475,13 +470,11 @@ export function Terminal({
     const newMessages = messages.slice(lastMessageCountRef.current);
     if (newMessages.length === 0) return;
     
-    console.log(`🖥️ Terminal: Processing ${newMessages.length} new messages`);
     lastMessageCountRef.current = messages.length;
 
     // Process messages sequentially (async for animation)
     const processMessages = async () => {
       for (const msg of newMessages) {
-        console.log(`🖥️ Terminal: Message type=${msg.type}, content=${msg.content.substring(0, 50)}...`);
         switch (msg.type) {
           case 'user':
             // User messages are already echoed via input - no need to display again

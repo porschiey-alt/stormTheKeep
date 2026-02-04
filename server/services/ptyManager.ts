@@ -167,21 +167,28 @@ export class PTYManager extends EventEmitter {
 
   /**
    * Detect if the output contains a permission prompt from Copilot
+   * Uses line-based patterns to avoid false positives
    */
   private detectPermissionPrompt(data: string): boolean {
     // Copilot CLI shows permission prompts like:
     // "Allow copilot to run: <command>? (y/n)"
     // "Copilot wants to run: <command>"
+    // We intentionally make these patterns line-based and more specific to
+    // avoid matching benign text such as "They allow us to run tests".
     const permissionPatterns = [
-      /allow.*to run/i,
-      /wants to run/i,
-      /permission.*\(y\/n\)/i,
-      /\[y\/n\]/i,
-      /allow.*\?/i,
-      /proceed.*\?/i,
+      // Direct Copilot prompts
+      /^\s*allow\s+copilot\s+to\s+run\b.*\?\s*(?:\(|\[)?y\/n(?:\)|\])?/im,
+      /^\s*copilot\s+wants\s+to\s+run\b.*\?/im,
+      // Generic "(y/n)" style permission prompts
+      /^\s*permission\b.*\(y\/n\)\s*$/im,
+      /^\s*\[y\/n\]\s*$/im,
+      // More generic "allow" / "proceed" prompts that end with a question and optional (y/n)
+      /^\s*allow\b.*\?\s*(?:\(|\[)?y\/n(?:\)|\])?/im,
+      /^\s*proceed\b.*\?\s*(?:\(|\[)?y\/n(?:\)|\])?/im,
     ];
-    
-    return permissionPatterns.some(pattern => pattern.test(data));
+
+    const lines = data.split(/\r?\n/);
+    return lines.some(line => permissionPatterns.some(pattern => pattern.test(line)));
   }
 
   /**

@@ -61,8 +61,12 @@ interface CopilotBridgeOptions {
   permissionTimeoutMs?: number;
 }
 
-// Permission timeout default: 60 seconds
-const DEFAULT_PERMISSION_TIMEOUT_MS = 60000;
+// Permission timeout default: 60 seconds (overridable via COPILOT_PERMISSION_TIMEOUT_MS env var)
+const DEFAULT_PERMISSION_TIMEOUT_MS = (() => {
+  const envValue = process.env.COPILOT_PERMISSION_TIMEOUT_MS;
+  const parsed = envValue ? Number.parseInt(envValue, 10) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 60000;
+})();
 
 /**
  * CopilotBridge manages communication with GitHub Copilot CLI via ACP protocol
@@ -73,9 +77,6 @@ const DEFAULT_PERMISSION_TIMEOUT_MS = 60000;
  * - Tool execution event streaming
  * - Full pass-through of Copilot commands
  */
-// Global singleton holder to survive hot reloads
-let globalCopilotBridge: CopilotBridge | null = null;
-
 export class CopilotBridge extends EventEmitter {
   private sessions: Map<AgentId, ACPSession> = new Map();
   private agentDefinitions: Map<string, AgentDefinition> = new Map();
@@ -211,7 +212,7 @@ export class CopilotBridge extends EventEmitter {
     
     return {
       id,
-      agentId: 'lorekeeper', // Will be set by caller
+      agentId: 'lorekeeper', // Default to 'lorekeeper'; callers MUST override this if a different agent initiated the request.
       type: permissionType,
       description: title,
       command: command || (permissionType === 'shell_command' ? title : undefined),
