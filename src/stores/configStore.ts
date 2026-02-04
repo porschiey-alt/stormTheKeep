@@ -26,7 +26,8 @@ interface ConfigStore {
   getAgent: (agentId: AgentId) => Agent;
 }
 
-const defaultConfig: StormTheKeepConfig = {
+// Fallback config if loading fails
+export const defaultConfig: StormTheKeepConfig = {
   repo: {
     name: 'Unknown Repository',
     description: 'A mysterious codebase awaits your exploration...',

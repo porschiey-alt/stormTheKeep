@@ -67,7 +67,7 @@ export class PTYManager extends EventEmitter {
         resolve(false);
       }, 10000);
 
-      testPty.onData((data) => {
+      testPty.onData((data: string) => {
         output += data;
         // Check for copilot version output
         if (output.includes('copilot') || output.includes('version')) {
@@ -133,7 +133,7 @@ export class PTYManager extends EventEmitter {
     };
 
     // Handle PTY output
-    ptyProcess.onData((data) => {
+    ptyProcess.onData((data: string) => {
       // Emit the raw output for the frontend to display
       this.emit('output', {
         agentId,
@@ -158,7 +158,7 @@ export class PTYManager extends EventEmitter {
       }
     });
 
-    ptyProcess.onExit(({ exitCode, signal }) => {
+    ptyProcess.onExit(({ exitCode, signal }: { exitCode: number; signal?: number }) => {
       console.log(`🔌 PTY session exited for ${agentId} (code: ${exitCode}, signal: ${signal})`);
       this.sessions.delete(agentId);
       this.emit('exit', { agentId, exitCode, signal });
