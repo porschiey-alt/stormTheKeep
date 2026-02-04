@@ -157,15 +157,20 @@ export function Terminal({
     let frame = 0;
     // Write initial spinner on new line with thought text or "Thinking..."
     const initialThought = lastThoughtRef.current || 'Thinking...';
-    // Truncate long thoughts to fit terminal width (approximate)
-    const displayThought = initialThought.length > 60 ? initialThought.slice(0, 57) + '...' : initialThought;
+    // Truncate long thoughts to fit terminal width (approximate) with ellipsis animation
+    const displayThought = initialThought.length > 60 
+      ? `${initialThought.slice(0, 56)}…` // Use ellipsis character to indicate truncation
+      : initialThought;
     term.write(`\r\n\x1b[33m${SPINNER_FRAMES[0]} ${displayThought}\x1b[0m`);
 
-    // Animate spinner
+    // Animate spinner with ellipsis animation for truncated thoughts
     spinnerIntervalRef.current = setInterval(() => {
       frame = (frame + 1) % SPINNER_FRAMES.length;
       const thought = lastThoughtRef.current || 'Thinking...';
-      const truncatedThought = thought.length > 60 ? thought.slice(0, 57) + '...' : thought;
+      const isTruncated = thought.length > 60;
+      const truncatedThought = isTruncated 
+        ? `${thought.slice(0, 56)}…` // Use ellipsis to show truncation
+        : thought;
       // Move to beginning of line, clear it, and rewrite with current thought
       term.write(`\r\x1b[K\x1b[33m${SPINNER_FRAMES[frame]} ${truncatedThought}\x1b[0m`);
     }, 80);

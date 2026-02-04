@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Terminal as TerminalIcon, Maximize2, Minimize2, Circle } from 'lucide-react';
 import { useCLI } from '@/hooks/useCLI';
 import { useGameStore } from '@/stores/gameStore';
-import { useCLIStore, usePendingPermission } from '@/stores/cliStore';
+import { usePendingPermission } from '@/stores/cliStore';
 import { Terminal } from './Terminal';
 import PermissionDialog from './PermissionDialog';
 import type { AgentId } from '@/types/agent';
@@ -112,6 +112,11 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
           bg-stone-900 border-t border-stone-700
           shadow-2xl
         `}
+        /* z-index hierarchy:
+         * - CLI terminal: z-40 (below overlays)
+         * - PermissionDialog: z-50 (above terminal, below modals)
+         * Keep other overlays in range z-41 to z-49 if they need to appear between these components
+         */
       >
         {/* Resize Handle */}
         {!isMinimized && !isMaximized && (

@@ -41,6 +41,10 @@ export class PTYManager extends EventEmitter {
 
   /**
    * Check if Copilot CLI is available
+   * TODO: Improve this method when PTY mode is re-enabled:
+   *   1. Use direct spawn of `copilot --version` instead of going through a shell
+   *   2. Reduce timeout from 10s to 2-3s for faster availability check
+   *   3. Don't rely on shell echo - check actual command output
    */
   async checkCopilotAvailable(): Promise<boolean> {
     if (this.copilotAvailable !== null) {

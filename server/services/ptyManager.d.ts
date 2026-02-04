@@ -25,6 +25,10 @@ export declare class PTYManager extends EventEmitter {
     constructor(options?: PTYManagerOptions);
     /**
      * Check if Copilot CLI is available
+     * TODO: Improve this method when PTY mode is re-enabled:
+     *   1. Use direct spawn of `copilot --version` instead of going through a shell
+     *   2. Reduce timeout from 10s to 2-3s for faster availability check
+     *   3. Don't rely on shell echo - check actual command output
      */
     checkCopilotAvailable(): Promise<boolean>;
     /**
@@ -37,6 +41,7 @@ export declare class PTYManager extends EventEmitter {
     private createSession;
     /**
      * Detect if the output contains a permission prompt from Copilot
+     * Uses line-based patterns to avoid false positives
      */
     private detectPermissionPrompt;
     /**

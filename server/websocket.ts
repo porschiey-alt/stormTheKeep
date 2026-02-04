@@ -44,10 +44,11 @@ interface PermissionResponsePayload {
   editedInput?: string;
 }
 
-interface ResizePayload {
-  cols: number;
-  rows: number;
-}
+// PTY mode is currently disabled - this payload is unused but kept for future PTY support
+// interface ResizePayload {
+//   cols: number;
+//   rows: number;
+// }
 
 // Storm-the-Keep specific commands - only these are intercepted
 const STORM_COMMANDS = ['quest', 'hint', 'verify', 'switch', 'history', 'clear', 'mode'];
@@ -191,34 +192,35 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     // Default to ACP mode (more reliable across platforms)
     let currentMode: TerminalMode = 'acp';
     
-    // Set up PTY event listeners for this connection (only if PTY is available)
-    const onPtyOutput = (data: { agentId: AgentId; data: string; isRaw: boolean }) => {
-      if (data.agentId === currentAgent && currentMode === 'pty') {
-        sendMessage(ws, 'pty-output', {
-          agentId: data.agentId,
-          data: data.data,
-        });
-      }
-    };
-    
-    const onPtyReady = (data: { agentId: AgentId }) => {
-      if (data.agentId === currentAgent) {
-        sendMessage(ws, 'pty-ready', { agentId: data.agentId });
-      }
-    };
-    
-    const onPtyPermissionPrompt = (data: { agentId: AgentId; data: string }) => {
-      if (data.agentId === currentAgent) {
-        sendMessage(ws, 'pty-permission-prompt', {
-          agentId: data.agentId,
-          prompt: data.data,
-        });
-      }
-    };
-    
-    const onPtyExit = (data: { agentId: AgentId; exitCode: number; signal: number | undefined }) => {
-      sendMessage(ws, 'pty-exit', data);
-    };
+    // PTY event listeners (disabled - PTY mode currently unavailable)
+    // When PTY mode is re-enabled, uncomment these handlers:
+    // const onPtyOutput = (data: { agentId: AgentId; data: string; isRaw: boolean }) => {
+    //   if (data.agentId === currentAgent && currentMode === 'pty') {
+    //     sendMessage(ws, 'pty-output', {
+    //       agentId: data.agentId,
+    //       data: data.data,
+    //     });
+    //   }
+    // };
+    // 
+    // const onPtyReady = (data: { agentId: AgentId }) => {
+    //   if (data.agentId === currentAgent) {
+    //     sendMessage(ws, 'pty-ready', { agentId: data.agentId });
+    //   }
+    // };
+    // 
+    // const onPtyPermissionPrompt = (data: { agentId: AgentId; data: string }) => {
+    //   if (data.agentId === currentAgent) {
+    //     sendMessage(ws, 'pty-permission-prompt', {
+    //       agentId: data.agentId,
+    //       prompt: data.data,
+    //     });
+    //   }
+    // };
+    // 
+    // const onPtyExit = (data: { agentId: AgentId; exitCode: number; signal: number | undefined }) => {
+    //   sendMessage(ws, 'pty-exit', data);
+    // };
     
     // Subscribe to PTY manager events (disabled - PTY mode currently unavailable)
     // When PTY mode is re-enabled, uncomment the following:
@@ -310,10 +312,9 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
               }
               
               // Initialize ACP session
-                const initialized = await copilotBridge.initializeSession(agentId);
-                if (initialized) {
-                  sendMessage(ws, 'session-ready', { agentId, mode: 'acp' });
-                }
+              const initialized = await copilotBridge.initializeSession(agentId);
+              if (initialized) {
+                sendMessage(ws, 'session-ready', { agentId, mode: 'acp' });
               }
             } catch (error) {
               console.error('Error initializing session:', error);
@@ -425,21 +426,21 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
                       content: '',
                       isComplete: true,
                     });
+                  },
+                  (error: Error) => {
+                    sendMessage(ws, 'error', {
+                      agentId: currentAgent,
+                      message: error.message,
+                    });
                   }
                 );
               } else {
                 // Normal permission resolution
                 copilotBridge.resolvePermission(permissionId, outcome, editedInput);
               }
-            } else if (ptyManager) {
-              // PTY mode - send y/n directly (or custom input if provided)
-              const { outcome, editedInput } = message.payload as PermissionResponsePayload;
-              if (editedInput) {
-                // User provided alternative input
-                ptyManager.writeLine(currentAgent, editedInput);
-              } else {
-                ptyManager.respondToPermission(currentAgent, outcome === 'approved' || outcome === 'approved_session');
-              }
+            } else {
+              // PTY mode is currently disabled
+              sendMessage(ws, 'error', { message: 'PTY mode is currently disabled' });
             }
             break;
           }
