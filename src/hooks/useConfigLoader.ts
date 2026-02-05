@@ -74,7 +74,7 @@ export function useConfigLoader() {
     setAgents,
   } = useConfigStore();
   
-  const { unlockAgent, party } = useGameStore();
+  const { unlockAgent, party, hasCheckedCopilotLogin, markCopilotLoginChecked } = useGameStore();
   
   // Track if we've started loading to prevent duplicate calls
   const loadingStarted = useRef(false);
@@ -124,18 +124,42 @@ export function useConfigLoader() {
         // Stage 3: Check Copilot ACP availability AND create initial session (critical!)
         setLoadingStage('copilot');
         try {
+          // Check if we should verify login (first time only)
+          const shouldCheckLogin = !hasCheckedCopilotLogin;
+          const statusUrl = shouldCheckLogin ? `${STATUS_PATH}?checkLogin=true` : STATUS_PATH;
+          
           // Use longer timeout for Copilot check since it includes session creation
-          const statusResponse = await fetchWithRetry(STATUS_PATH, undefined, 15, 2000);
+          const statusResponse = await fetchWithRetry(statusUrl, undefined, 15, 2000);
           if (statusResponse.ok) {
             const status = await statusResponse.json();
             const copilotStatusResult: CopilotStatus = {
               available: status.copilot?.available ?? false,
               mode: status.copilot?.mode ?? 'unavailable',
               sessionReady: status.copilot?.sessionReady ?? false,
+              loggedIn: status.copilot?.loggedIn,
+              loginMethod: status.copilot?.loginMethod,
               error: status.copilot?.error,
               checked: true,
             };
             setCopilotStatus(copilotStatusResult);
+            
+            // If we checked login and user is not logged in, throw an error
+            if (shouldCheckLogin && copilotStatusResult.loggedIn === false) {
+              throw new Error(
+                'GitHub Copilot CLI is not logged in.\n\n' +
+                'Storm the Keep requires you to be authenticated with GitHub Copilot CLI.\n\n' +
+                'To authenticate, you can (in order of precedence):\n' +
+                '1. Set the GITHUB_TOKEN, GH_TOKEN, or COPILOT_GITHUB_TOKEN environment variable\n' +
+                '2. Authenticate with GitHub CLI by running: gh auth login\n' +
+                '3. Run `copilot` in your terminal and use the `/login` command within the Copilot CLI interface\n\n' +
+                'After authenticating, restart the Storm the Keep server.'
+              );
+            }
+            
+            // Mark that we've checked login (only if we actually checked it)
+            if (shouldCheckLogin) {
+              markCopilotLoginChecked();
+            }
             
             // If Copilot ACP is not available, throw an error to block the app
             if (!copilotStatusResult.available) {

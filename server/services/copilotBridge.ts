@@ -426,6 +426,79 @@ export class CopilotBridge extends EventEmitter {
   }
 
   /**
+   * Check if Copilot CLI is authenticated/logged in
+   * Checks environment variables and gh auth status
+   */
+  async checkCopilotLoggedIn(): Promise<{ loggedIn: boolean; method?: string; error?: string }> {
+    console.log('🔍 Checking Copilot CLI authentication status...');
+    
+    // Check environment variables first (fastest)
+    if (process.env.COPILOT_GITHUB_TOKEN) {
+      console.log('✅ Authenticated via COPILOT_GITHUB_TOKEN');
+      return { loggedIn: true, method: 'COPILOT_GITHUB_TOKEN' };
+    }
+    
+    if (process.env.GH_TOKEN) {
+      console.log('✅ Authenticated via GH_TOKEN');
+      return { loggedIn: true, method: 'GH_TOKEN' };
+    }
+    
+    if (process.env.GITHUB_TOKEN) {
+      console.log('✅ Authenticated via GITHUB_TOKEN');
+      return { loggedIn: true, method: 'GITHUB_TOKEN' };
+    }
+    
+    // Check if GitHub CLI is authenticated
+    return new Promise((resolve) => {
+      let resolved = false;
+      
+      const check = spawn('gh', ['auth', 'status'], {
+        shell: true,
+        windowsHide: true,
+      });
+      
+      const resolveOnce = (loggedIn: boolean, method?: string, error?: string) => {
+        if (resolved) return;
+        resolved = true;
+        
+        if (loggedIn) {
+          console.log(`✅ Authenticated via ${method}`);
+        } else {
+          console.log(`⚠️  Not authenticated: ${error || 'unknown reason'}`);
+        }
+        
+        resolve({ loggedIn, method, error });
+      };
+      
+      check.on('close', (code) => {
+        if (code === 0) {
+          resolveOnce(true, 'GitHub CLI (gh auth)');
+        } else {
+          resolveOnce(false, undefined, 'No authentication found. To authenticate:\n' +
+            '  1. Set GITHUB_TOKEN, GH_TOKEN, or COPILOT_GITHUB_TOKEN environment variable, OR\n' +
+            '  2. Run `gh auth login` to authenticate with GitHub CLI, OR\n' +
+            '  3. Run `copilot` in your terminal and use the `/login` command within the CLI');
+        }
+      });
+      
+      check.on('error', (err) => {
+        // If gh command doesn't exist, that's okay - user might be using tokens or copilot login
+        console.log(`   gh command not available: ${err.message}`);
+        resolveOnce(false, undefined, 'No authentication found. To authenticate:\n' +
+          '  1. Set GITHUB_TOKEN, GH_TOKEN, or COPILOT_GITHUB_TOKEN environment variable, OR\n' +
+          '  2. Run `copilot` in your terminal and use the `/login` command within the CLI');
+      });
+      
+      // Timeout after 5 seconds
+      setTimeout(() => {
+        if (resolved) return;
+        check.kill();
+        resolveOnce(false, undefined, 'Authentication check timed out');
+      }, 5000);
+    });
+  }
+
+  /**
    * Format permission parameters into a human-readable description
    * ACP SDK uses options array with kind, name, and optionId
    * The actual action details are in params.toolCall

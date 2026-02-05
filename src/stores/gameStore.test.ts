@@ -39,6 +39,7 @@ const resetStore = () => {
       soundEnabled: true,
       animationsEnabled: true,
     },
+    hasCheckedCopilotLogin: false,
   });
 };
 
@@ -446,6 +447,32 @@ describe('gameStore', () => {
       expect(state.quests.completed).toEqual([]);
       expect(state.quests.current).toBeNull();
       expect(state.ui.currentScreen).toBe('intro');
+      expect(state.hasCheckedCopilotLogin).toBe(false);
+    });
+  });
+
+  describe('login tracking actions', () => {
+    describe('markCopilotLoginChecked', () => {
+      it('should mark copilot login as checked', () => {
+        const store = useGameStore.getState();
+        expect(store.hasCheckedCopilotLogin).toBe(false);
+        
+        store.markCopilotLoginChecked();
+        
+        const state = useGameStore.getState();
+        expect(state.hasCheckedCopilotLogin).toBe(true);
+      });
+
+      it('should persist hasCheckedCopilotLogin flag', () => {
+        const store = useGameStore.getState();
+        store.markCopilotLoginChecked();
+        
+        // Verify it's in the state
+        expect(useGameStore.getState().hasCheckedCopilotLogin).toBe(true);
+        
+        // Note: Testing actual localStorage persistence would require
+        // mocking or integration tests with a real storage backend
+      });
     });
   });
 });

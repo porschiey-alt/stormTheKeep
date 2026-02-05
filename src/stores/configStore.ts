@@ -15,6 +15,8 @@ export interface CopilotStatus {
   available: boolean;
   mode: 'acp' | 'unavailable';
   sessionReady: boolean;
+  loggedIn?: boolean;
+  loginMethod?: string;
   error?: string;
   checked: boolean;
 }

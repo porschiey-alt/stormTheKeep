@@ -113,8 +113,11 @@ app.get('/api/health', (_req, res) => {
 });
 
 // GET /api/status - Check Copilot ACP availability and create initial session
-app.get('/api/status', async (_req, res) => {
+app.get('/api/status', async (req, res) => {
   try {
+    // Check if this is a first-time check (should verify login)
+    const checkLogin = req.query.checkLogin === 'true';
+    
     // Check Copilot ACP availability (this may take a few seconds on first call)
     const copilotAvailable = await copilotBridge.checkCopilotAvailable();
     
@@ -128,6 +131,27 @@ app.get('/api/status', async (_req, res) => {
         timestamp: new Date().toISOString(),
       });
       return;
+    }
+    
+    // Check login status if this is a first-time check
+    let loginStatus: { loggedIn: boolean; method?: string; error?: string } = { loggedIn: true, method: 'not checked' };
+    if (checkLogin) {
+      loginStatus = await copilotBridge.checkCopilotLoggedIn();
+      
+      // If not logged in, return early with login error
+      if (!loginStatus.loggedIn) {
+        res.json({
+          copilot: {
+            available: copilotAvailable,
+            mode: 'unavailable',
+            sessionReady: false,
+            loggedIn: false,
+            error: loginStatus.error || 'Not logged in to GitHub Copilot CLI',
+          },
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
     }
     
     // Actually create an ACP session for lorekeeper (the first agent) to verify it works
@@ -146,6 +170,8 @@ app.get('/api/status', async (_req, res) => {
         available: copilotAvailable,
         mode: copilotAvailable ? 'acp' : 'unavailable',
         sessionReady,
+        loggedIn: loginStatus.loggedIn,
+        loginMethod: loginStatus.method,
       },
       timestamp: new Date().toISOString(),
     });

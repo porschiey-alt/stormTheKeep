@@ -15,6 +15,7 @@ interface GameStore {
   party: PartyState;
   quests: QuestState;
   ui: UIState;
+  hasCheckedCopilotLogin: boolean;
   
   // Player actions
   setPlayerName: (name: string) => void;
@@ -39,6 +40,9 @@ interface GameStore {
   toggleSidebar: () => void;
   toggleSound: () => void;
   toggleAnimations: () => void;
+  
+  // Copilot actions
+  markCopilotLoginChecked: () => void;
   
   // Reset
   resetProgress: () => void;
@@ -92,6 +96,7 @@ export const useGameStore = create<GameStore>()(
       party: initialPartyState,
       quests: initialQuestState,
       ui: initialUIState,
+      hasCheckedCopilotLogin: false,
       
       // Player actions
       setPlayerName: (name) => set((state) => ({
@@ -257,12 +262,18 @@ export const useGameStore = create<GameStore>()(
         },
       })),
       
+      // Login tracking actions
+      markCopilotLoginChecked: () => set({
+        hasCheckedCopilotLogin: true,
+      }),
+      
       // Reset
       resetProgress: () => set({
         player: initialPlayerState,
         party: initialPartyState,
         quests: initialQuestState,
         ui: { ...initialUIState, currentScreen: 'intro' },
+        hasCheckedCopilotLogin: false,
       }),
     }),
     {
@@ -272,6 +283,7 @@ export const useGameStore = create<GameStore>()(
         player: state.player,
         party: state.party,
         quests: state.quests,
+        hasCheckedCopilotLogin: state.hasCheckedCopilotLogin,
         ui: {
           soundEnabled: state.ui.soundEnabled,
           animationsEnabled: state.ui.animationsEnabled,
