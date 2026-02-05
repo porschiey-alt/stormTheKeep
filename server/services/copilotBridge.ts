@@ -305,9 +305,28 @@ export class CopilotBridge extends EventEmitter {
         windowsHide: true,
       });
 
+      const resolveOnce = (available: boolean, reason: string) => {
+        if (resolved) return;
+        resolved = true;
+        this.copilotAvailable = available;
+        if (available) {
+          console.log(`✅ GitHub Copilot CLI is available (${reason})`);
+        } else {
+          console.log(`⚠️  GitHub Copilot CLI not available (${reason})`);
+        }
+        resolve(available);
+      };
+
       check.stdout?.on('data', (data) => {
         stdoutData += data.toString();
         console.log(`   stdout: ${data.toString().trim()}`);
+        
+        // If we get valid version output, we can resolve immediately as available
+        // This handles the case where stdout arrives before close event
+        const output = stdoutData.toLowerCase();
+        if (output.includes('copilot') || output.includes('version')) {
+          resolveOnce(true, 'ACP mode with permissions - version detected');
+        }
       });
 
       check.stderr?.on('data', (data) => {
@@ -316,37 +335,39 @@ export class CopilotBridge extends EventEmitter {
       });
 
       check.on('error', (err) => {
-        if (resolved) return;
-        resolved = true;
         console.log(`⚠️  GitHub Copilot CLI spawn error: ${err.message}`);
-        this.copilotAvailable = false;
-        resolve(false);
+        resolveOnce(false, `spawn error: ${err.message}`);
       });
 
       check.on('close', (code, signal) => {
-        if (resolved) return;
-        resolved = true;
         const hasOutput = stdoutData.length > 0;
-        this.copilotAvailable = code === 0 || hasOutput;
-        if (this.copilotAvailable) {
-          console.log('✅ GitHub Copilot CLI is available (ACP mode with permissions)');
+        if (code === 0 || hasOutput) {
+          resolveOnce(true, 'ACP mode with permissions');
         } else {
-          console.log(`⚠️  GitHub Copilot CLI not available (exit code: ${code}, signal: ${signal})`);
-          if (stderrData) {
-            console.log(`   Error output: ${stderrData.trim()}`);
-          }
+          let reason = `exit code: ${code}`;
+          if (signal) reason += `, signal: ${signal}`;
+          if (stderrData) reason += `, stderr: ${stderrData.trim()}`;
+          resolveOnce(false, reason);
         }
-        resolve(this.copilotAvailable);
       });
 
+      // Timeout after 10 seconds (increased from 5 for Windows shell startup)
       setTimeout(() => {
         if (resolved) return;
-        resolved = true;
+        
+        // Even on timeout, check if we got valid stdout data
+        if (stdoutData.length > 0) {
+          const output = stdoutData.toLowerCase();
+          if (output.includes('copilot') || output.includes('version') || output.includes('github')) {
+            resolveOnce(true, 'ACP mode with permissions - detected from partial output');
+            return;
+          }
+        }
+        
         check.kill();
-        console.log('⚠️  GitHub Copilot CLI check timed out after 5 seconds');
-        this.copilotAvailable = false;
-        resolve(false);
-      }, 5000);
+        console.log('⚠️  GitHub Copilot CLI check timed out after 10 seconds');
+        resolveOnce(false, 'timeout after 10 seconds');
+      }, 10000);
     });
   }
 

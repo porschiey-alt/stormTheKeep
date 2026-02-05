@@ -40,7 +40,7 @@ export default function ErrorScreen({ error }: ErrorScreenProps) {
           </ul>
           <div className="p-3 bg-stone-900/50 rounded-lg border border-stone-700">
             <p className="text-xs text-parchment-600 mb-1">Error details:</p>
-            <p className="text-sm text-red-400 font-mono break-all">{error}</p>
+            <pre className="text-sm text-red-400 font-mono whitespace-pre-wrap break-words text-left">{error}</pre>
           </div>
         </div>
 

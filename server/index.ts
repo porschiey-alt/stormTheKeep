@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import { createServer } from 'http';
 import { initWebSocket } from './websocket.js';
+import { copilotBridge } from './services/copilotBridge.js';
 import { getConfigPaths, resolveConfigPath } from './utils/configPath.js';
 
 const app = express();
@@ -109,6 +110,57 @@ app.post('/api/verify', async (req, res) => {
 // Health check
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// GET /api/status - Check Copilot ACP availability and create initial session
+app.get('/api/status', async (_req, res) => {
+  try {
+    // Check Copilot ACP availability (this may take a few seconds on first call)
+    const copilotAvailable = await copilotBridge.checkCopilotAvailable();
+    
+    if (!copilotAvailable) {
+      res.json({
+        copilot: {
+          available: false,
+          mode: 'unavailable',
+          sessionReady: false,
+        },
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+    
+    // Actually create an ACP session for lorekeeper (the first agent) to verify it works
+    // This ensures the loading screen waits until a real ACP session is established
+    console.log('🔄 Creating initial ACP session for lorekeeper...');
+    const sessionReady = await copilotBridge.initializeSession('lorekeeper');
+    
+    if (sessionReady) {
+      console.log('✅ Initial ACP session ready');
+    } else {
+      console.log('⚠️  Failed to create initial ACP session');
+    }
+    
+    res.json({
+      copilot: {
+        available: copilotAvailable,
+        mode: copilotAvailable ? 'acp' : 'unavailable',
+        sessionReady,
+      },
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('Error checking Copilot status:', error);
+    res.json({
+      copilot: {
+        available: false,
+        mode: 'unavailable',
+        sessionReady: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      },
+      timestamp: new Date().toISOString(),
+    });
+  }
 });
 
 // Start server with WebSocket support

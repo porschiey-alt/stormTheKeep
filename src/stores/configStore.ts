@@ -3,6 +3,22 @@ import type { StormTheKeepConfig } from '@/types/config';
 import type { Quest } from '@/types/quest';
 import { DEFAULT_AGENTS, type Agent, type AgentId } from '@/types/agent';
 
+/**
+ * Loading stage for the loading screen progress indicator
+ */
+export type LoadingStage = 'connecting' | 'config' | 'quests' | 'copilot' | 'ready';
+
+/**
+ * Copilot ACP status
+ */
+export interface CopilotStatus {
+  available: boolean;
+  mode: 'acp' | 'unavailable';
+  sessionReady: boolean;
+  error?: string;
+  checked: boolean;
+}
+
 interface ConfigStore {
   // State
   config: StormTheKeepConfig | null;
@@ -11,6 +27,8 @@ interface ConfigStore {
   isLoaded: boolean;
   isLoading: boolean;
   error: string | null;
+  loadingStage: LoadingStage;
+  copilotStatus: CopilotStatus;
   
   // Actions
   setConfig: (config: StormTheKeepConfig) => void;
@@ -19,6 +37,8 @@ interface ConfigStore {
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   setLoaded: (loaded: boolean) => void;
+  setLoadingStage: (stage: LoadingStage) => void;
+  setCopilotStatus: (status: CopilotStatus) => void;
   
   // Selectors
   getQuestsByAgent: (agentId: AgentId) => Quest[];
@@ -52,6 +72,13 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
   isLoaded: false,
   isLoading: false,
   error: null,
+  loadingStage: 'connecting' as LoadingStage,
+  copilotStatus: {
+    available: false,
+    mode: 'unavailable' as const,
+    sessionReady: false,
+    checked: false,
+  },
   
   // Actions
   setConfig: (config) => set({ config }),
@@ -65,6 +92,10 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
   setError: (error) => set({ error }),
   
   setLoaded: (isLoaded) => set({ isLoaded }),
+  
+  setLoadingStage: (loadingStage) => set({ loadingStage }),
+  
+  setCopilotStatus: (copilotStatus) => set({ copilotStatus }),
   
   // Selectors
   getQuestsByAgent: (agentId) => {

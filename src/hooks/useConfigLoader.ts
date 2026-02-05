@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useConfigStore } from '@/stores/configStore';
+import { useConfigStore, type CopilotStatus } from '@/stores/configStore';
 import { useGameStore } from '@/stores/gameStore';
 import type { StormTheKeepConfig } from '@/types/config';
 import type { Quest } from '@/types/quest';
@@ -7,6 +7,7 @@ import type { AgentId } from '@/types/agent';
 
 const CONFIG_PATH = '/api/config';
 const QUESTS_PATH = '/api/quests';
+const STATUS_PATH = '/api/status';
 
 // Retry configuration
 const MAX_RETRIES = 5;
@@ -56,15 +57,19 @@ async function fetchWithRetry(
 }
 
 export function useConfigLoader() {
-  const { 
-    isLoading, 
-    isLoaded, 
-    error, 
-    setLoading, 
-    setLoaded, 
-    setError, 
-    setConfig, 
+  const {
+    isLoading,
+    isLoaded,
+    error,
+    loadingStage,
+    copilotStatus,
+    setLoading,
+    setLoaded,
+    setError,
+    setConfig,
     setQuests,
+    setLoadingStage,
+    setCopilotStatus,
     agents,
     setAgents,
   } = useConfigStore();
@@ -81,9 +86,11 @@ export function useConfigLoader() {
     async function loadConfig() {
       setLoading(true);
       setError(null);
+      setLoadingStage('connecting');
 
       try {
-        // Load main config with retry
+        // Stage 1: Load main config with retry
+        setLoadingStage('config');
         const configResponse = await fetchWithRetry(CONFIG_PATH);
         if (!configResponse.ok) {
           throw new Error(`Failed to load config: ${configResponse.statusText}`);
@@ -105,7 +112,8 @@ export function useConfigLoader() {
           setAgents(updatedAgents);
         }
 
-        // Load quests with retry
+        // Stage 2: Load quests with retry
+        setLoadingStage('quests');
         const questsResponse = await fetchWithRetry(QUESTS_PATH);
         if (!questsResponse.ok) {
           throw new Error(`Failed to load quests: ${questsResponse.statusText}`);
@@ -113,11 +121,77 @@ export function useConfigLoader() {
         const quests: Quest[] = await questsResponse.json();
         setQuests(quests);
 
+        // Stage 3: Check Copilot ACP availability AND create initial session (critical!)
+        setLoadingStage('copilot');
+        try {
+          // Use longer timeout for Copilot check since it includes session creation
+          const statusResponse = await fetchWithRetry(STATUS_PATH, undefined, 15, 2000);
+          if (statusResponse.ok) {
+            const status = await statusResponse.json();
+            const copilotStatusResult: CopilotStatus = {
+              available: status.copilot?.available ?? false,
+              mode: status.copilot?.mode ?? 'unavailable',
+              sessionReady: status.copilot?.sessionReady ?? false,
+              error: status.copilot?.error,
+              checked: true,
+            };
+            setCopilotStatus(copilotStatusResult);
+            
+            // If Copilot ACP is not available, throw an error to block the app
+            if (!copilotStatusResult.available) {
+              throw new Error(
+                'GitHub Copilot CLI is not available.\n\n' +
+                'Storm the Keep requires GitHub Copilot CLI to be installed and authenticated.\n\n' +
+                'Please ensure:\n' +
+                '1. GitHub Copilot CLI is installed (run: npm install -g @githubnext/github-copilot-cli)\n' +
+                '2. You are authenticated (run: copilot auth)\n' +
+                '3. The "copilot" command is accessible in your PATH\n\n' +
+                'After installing, restart the Storm the Keep server.'
+              );
+            }
+            
+            // If Copilot is available but session failed to start, also block
+            if (!copilotStatusResult.sessionReady) {
+              throw new Error(
+                'GitHub Copilot CLI is installed but failed to start an ACP session.\n\n' +
+                'This could mean:\n' +
+                '1. Your Copilot CLI authentication has expired (run: copilot auth)\n' +
+                '2. There is a network issue connecting to GitHub\n' +
+                '3. The Copilot CLI process crashed during startup\n\n' +
+                'Please check the server logs for more details and restart the server.'
+              );
+            }
+          } else {
+            throw new Error('Failed to check Copilot status');
+          }
+        } catch (statusError) {
+          // Re-throw if it's our custom error about Copilot not being available or session not ready
+          if (statusError instanceof Error && (
+            statusError.message.includes('GitHub Copilot CLI') ||
+            statusError.message.includes('ACP session')
+          )) {
+            throw statusError;
+          }
+          // Otherwise, mark as unavailable but allow the error to be shown
+          setCopilotStatus({
+            available: false,
+            mode: 'unavailable',
+            sessionReady: false,
+            error: statusError instanceof Error ? statusError.message : 'Unknown error',
+            checked: true,
+          });
+          throw new Error(
+            'Failed to verify GitHub Copilot CLI availability.\n\n' +
+            'Error: ' + (statusError instanceof Error ? statusError.message : 'Unknown error')
+          );
+        }
+
         // Unlock first agent if not already unlocked
         if (party.unlockedAgents.length === 0) {
           unlockAgent('lorekeeper');
         }
 
+        setLoadingStage('ready');
         setLoaded(true);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error loading config';
@@ -132,5 +206,5 @@ export function useConfigLoader() {
     loadConfig();
   }, [isLoaded]);
 
-  return { isLoading, isLoaded, error };
+  return { isLoading, isLoaded, error, loadingStage, copilotStatus };
 }
