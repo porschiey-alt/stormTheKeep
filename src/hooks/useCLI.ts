@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { useCLIStore } from '@/stores/cliStore';
 import type { AgentId } from '@/types/agent';
-import type { AgentDefinition, PermissionRequest } from '@/types/cli';
+import type { AgentDefinition, CLIMessage, PermissionRequest } from '@/types/cli';
 
 // WebSocket URL - uses same host as the page
 const getWebSocketUrl = () => {
@@ -32,7 +32,7 @@ interface UseCLIReturn {
   isConnected: boolean;
   isProcessing: boolean;
   activeAgent: AgentId | null;
-  messages: Array<{ id: string; type: string; content: string; timestamp: Date }>;
+  messages: CLIMessage[];
   /** The first/current permission request in the queue, or null if queue is empty */
   pendingPermission: PermissionRequest | null;
   currentThought: string;

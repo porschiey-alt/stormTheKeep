@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Terminal as TerminalIcon, Maximize2, Minimize2, Circle } from 'lucide-react';
+import { MessageSquare, Terminal as TerminalIcon, Maximize2, Minimize2, Circle } from 'lucide-react';
 import { useCLI } from '@/hooks/useCLI';
 import { useGameStore } from '@/stores/gameStore';
 import { usePendingPermission } from '@/stores/cliStore';
 import { Terminal } from './Terminal';
+import { ChatTerminal } from './ChatTerminal';
 import PermissionDialog from './PermissionDialog';
 import type { AgentId } from '@/types/agent';
 
@@ -86,6 +87,9 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
   };
 
   const agentConfig = activeAgent ? AGENT_CONFIG[activeAgent] : null;
+  
+  // Use ChatTerminal for ACP mode, Terminal for PTY mode
+  const useChatMode = terminalMode === 'acp';
 
   return (
     <>
@@ -101,8 +105,8 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
 
       <motion.div
         initial={{ y: 100, opacity: 0 }}
-        animate={{ 
-          y: 0, 
+        animate={{
+          y: 0,
           opacity: 1,
           height: isMaximized ? '100%' : isMinimized ? 'auto' : height,
         }}
@@ -119,8 +123,8 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
          * Keep other overlays in range z-41 to z-49 if they need to appear between these components
          */
       >
-        {/* Resize Handle */}
-        {!isMinimized && !isMaximized && (
+        {/* Resize Handle - only for PTY mode, ChatTerminal has its own */}
+        {!isMinimized && !isMaximized && !useChatMode && (
           <div
             onMouseDown={handleMouseDown}
             className={`
@@ -139,8 +143,14 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
         `}>
           {/* Left: Agent tabs */}
           <div className="flex items-center gap-2">
-            <TerminalIcon size={18} className="text-parchment-300" />
-            <span className="font-medieval text-parchment-200">Party CLI</span>
+            {useChatMode ? (
+              <MessageSquare size={18} className="text-parchment-300" />
+            ) : (
+              <TerminalIcon size={18} className="text-parchment-300" />
+            )}
+            <span className="font-medieval text-parchment-200">
+              Party {useChatMode ? 'Chat' : 'CLI'}
+            </span>
             
             {/* Agent tabs */}
             <div className="flex items-center gap-1 ml-4">
@@ -154,8 +164,8 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
                     className={`
                       px-3 py-1 rounded-t text-sm flex items-center gap-1
                       transition-colors
-                      ${isActive 
-                        ? 'bg-stone-900 text-parchment-200 border-t border-x border-stone-600' 
+                      ${isActive
+                        ? 'bg-stone-900 text-parchment-200 border-t border-x border-stone-600'
                         : 'bg-stone-800/50 text-parchment-400 hover:text-parchment-200'}
                     `}
                   >
@@ -178,8 +188,8 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
               <span>{isConnected ? 'Connected' : 'Disconnected'}</span>
             </div>
 
-            {/* Processing indicator */}
-            {isProcessing && (
+            {/* Processing indicator - only for PTY mode, ChatTerminal has its own */}
+            {!useChatMode && isProcessing && (
               <div className="flex items-center gap-1 text-xs text-arcane-400">
                 <div className="w-2 h-2 rounded-full bg-arcane-400 animate-pulse" />
                 <span>Processing...</span>
@@ -212,7 +222,7 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
           </div>
         </div>
 
-        {/* Terminal Content */}
+        {/* Terminal/Chat Content */}
         <AnimatePresence>
           {!isMinimized && (
             <motion.div
@@ -222,19 +232,30 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
               transition={{ duration: 0.2 }}
               className="overflow-hidden"
             >
-              <Terminal
-                activeAgent={activeAgent}
-                messages={messages}
-                isConnected={isConnected}
-                isProcessing={isProcessing}
-                mode={terminalMode}
-                currentToolCall={currentToolCall}
-                onInput={sendMessage}
-                onRawInput={sendRawInput}
-                onResize={resizeTerminal}
-                onPtyOutput={onPtyOutput}
-                onCancel={cancelProcessing}
-              />
+              {useChatMode ? (
+                <ChatTerminal
+                  activeAgent={activeAgent}
+                  messages={messages}
+                  isConnected={isConnected}
+                  isProcessing={isProcessing}
+                  onInput={sendMessage}
+                  onCancel={cancelProcessing}
+                />
+              ) : (
+                <Terminal
+                  activeAgent={activeAgent}
+                  messages={messages}
+                  isConnected={isConnected}
+                  isProcessing={isProcessing}
+                  mode={terminalMode}
+                  currentToolCall={currentToolCall}
+                  onInput={sendMessage}
+                  onRawInput={sendRawInput}
+                  onResize={resizeTerminal}
+                  onPtyOutput={onPtyOutput}
+                  onCancel={cancelProcessing}
+                />
+              )}
             </motion.div>
           )}
         </AnimatePresence>

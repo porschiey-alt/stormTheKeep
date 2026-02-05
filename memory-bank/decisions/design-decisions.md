@@ -114,3 +114,37 @@ This document tracks architectural and design decisions for the Storm the Keep p
 - `src/index.css` - Updated CSS variables, animations, and utility classes
 - All component files using `gold-*`, `amber-*`, `yellow-*`, `orange-*` classes
 - Button classes renamed from `fantasy-button-gold` to `fantasy-button-arcane`
+
+---
+
+## Terminal/Chat Interface
+
+### Chat-Style Terminal UI (2026-02-05)
+
+**Decision:** Transform the terminal-style CLI interface into a rich chat experience while preserving all backend terminal functionality.
+
+**Rationale:**
+- Chat interfaces are more familiar and intuitive for users
+- Rich markdown/HTML rendering allows for better formatted tables, code blocks, and lists
+- Text input with submit button is more approachable than command-line prompt
+- Resizable message area gives users control over their workspace
+
+**Key Points:**
+- Backend modes (ACP and PTY) remain unchanged - this is frontend-only
+- PTY mode continues to use xterm.js terminal
+- ACP mode uses new chat-style components with HTML rendering
+- Maintain scroll position when resizing message area
+- Keep typewriter animation for agent responses
+
+**New Components:**
+- `ChatTerminal.tsx` - Main chat container with message area and input
+- `ChatMessage.tsx` - Individual message renderer with HTML/markdown support
+- `ChatInput.tsx` - Text input with submit button, history support
+- `markdownToHtml.ts` - Converts markdown to HTML for rich rendering
+
+**Affected Files:**
+- `src/components/cli/CLI.tsx` - Conditionally renders ChatTerminal for ACP mode
+- `src/components/cli/EmbeddedTerminal.tsx` - Conditionally renders ChatTerminal for ACP mode
+- `src/components/cli/index.ts` - Exports new components
+
+**Plan Document:** `plans/chat-ui-transformation.md`

@@ -115,10 +115,12 @@ export default function AgentScreen() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
       >
-        <h2 className="font-medieval text-xl text-arcane-400 mb-3">Terminal</h2>
-        <EmbeddedTerminal 
+        <h2 className="font-medieval text-xl text-arcane-400 mb-3">Chat</h2>
+        <EmbeddedTerminal
           agentId={typedAgentId}
-          className="h-[400px]"
+          defaultHeight={400}
+          minHeight={200}
+          maxHeight={800}
         />
       </motion.div>
 

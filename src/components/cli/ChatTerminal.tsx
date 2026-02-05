@@ -1,0 +1,187 @@
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ChatMessage } from './ChatMessage';
+import { ChatInput } from './ChatInput';
+import type { AgentId } from '@/types/agent';
+import type { CLIMessage } from '@/types/cli';
+
+// Spinner frames for processing animation
+const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+
+// Agent display config
+const AGENT_CONFIG: Record<AgentId, { emoji: string; name: string }> = {
+  lorekeeper: { emoji: '📚', name: 'Lorekeeper' },
+  blacksmith: { emoji: '🔨', name: 'Blacksmith' },
+  boredguy: { emoji: '😴', name: 'Bored Guy' },
+  protege: { emoji: '🌟', name: 'Protégé' },
+  wizard: { emoji: '🧙', name: 'Wizard' },
+};
+
+interface ChatTerminalProps {
+  activeAgent: AgentId | null;
+  messages: CLIMessage[];
+  isConnected: boolean;
+  isProcessing: boolean;
+  currentThought?: string;
+  onInput: (input: string) => void;
+  onCancel: () => void;
+}
+
+/**
+ * ChatTerminal - Main chat interface component
+ * Features:
+ * - Scrollable message area with rich markdown rendering
+ * - Text input with submit button
+ * - Processing indicator with spinner
+ * 
+ * Note: Resizing is handled by the parent EmbeddedTerminal component
+ */
+export function ChatTerminal({
+  activeAgent,
+  messages,
+  isConnected,
+  isProcessing,
+  currentThought = '',
+  onInput,
+  onCancel,
+}: ChatTerminalProps) {
+  const [animatingMessageId, setAnimatingMessageId] = useState<string | null>(null);
+  const [spinnerFrame, setSpinnerFrame] = useState(0);
+  
+  const messageAreaRef = useRef<HTMLDivElement>(null);
+  const lastMessageCountRef = useRef(0);
+
+  const agentConfig = activeAgent ? AGENT_CONFIG[activeAgent] : null;
+
+  // Spinner animation
+  useEffect(() => {
+    if (!isProcessing) return;
+    
+    const interval = setInterval(() => {
+      setSpinnerFrame((prev) => (prev + 1) % SPINNER_FRAMES.length);
+    }, 80);
+    
+    return () => clearInterval(interval);
+  }, [isProcessing]);
+
+  // Auto-scroll to bottom when new messages arrive
+  useEffect(() => {
+    if (messages.length > lastMessageCountRef.current) {
+      const newMessages = messages.slice(lastMessageCountRef.current);
+      
+      // Set animating for agent messages
+      for (const msg of newMessages) {
+        if (msg.type === 'agent') {
+          setAnimatingMessageId(msg.id);
+          break;
+        }
+      }
+      
+      // Scroll to bottom
+      if (messageAreaRef.current) {
+        messageAreaRef.current.scrollTop = messageAreaRef.current.scrollHeight;
+      }
+    }
+    lastMessageCountRef.current = messages.length;
+  }, [messages]);
+
+  // Handle animation complete
+  const handleAnimationComplete = useCallback(() => {
+    setAnimatingMessageId(null);
+  }, []);
+
+  // Handle Ctrl+C to cancel processing
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'c' && e.ctrlKey && isProcessing) {
+        e.preventDefault();
+        onCancel();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isProcessing, onCancel]);
+
+  return (
+    <div className="flex flex-col h-full bg-stone-900">
+      {/* Message Area - fills available space */}
+      <div
+        ref={messageAreaRef}
+        className="flex-1 overflow-y-auto overflow-x-hidden p-4 chat-scrollbar"
+      >
+        {/* Welcome message when no messages */}
+        {messages.length === 0 && (
+          <div className="flex items-center justify-center h-full">
+            <div className="text-center text-parchment-500">
+              {!isConnected ? (
+                <div className="flex items-center gap-2 text-yellow-500">
+                  <span className="animate-pulse">⏳</span>
+                  <span>Connecting to server...</span>
+                </div>
+              ) : agentConfig ? (
+                <div>
+                  <div className="text-4xl mb-2">{agentConfig.emoji}</div>
+                  <div className="font-medieval text-lg text-arcane-400">
+                    {agentConfig.name}
+                  </div>
+                  <div className="text-sm mt-2">
+                    Type <code className="bg-stone-800 px-1.5 py-0.5 rounded">/help</code> for commands
+                  </div>
+                </div>
+              ) : (
+                <div>No agent selected</div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Messages */}
+        <AnimatePresence mode="popLayout">
+          {messages.map((msg) => (
+            <ChatMessage
+              key={msg.id}
+              message={msg}
+              agentId={activeAgent}
+              isAnimating={msg.id === animatingMessageId}
+              onAnimationComplete={handleAnimationComplete}
+            />
+          ))}
+        </AnimatePresence>
+
+        {/* Processing indicator */}
+        {isProcessing && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex items-center gap-2 text-arcane-400 mb-3"
+          >
+            {agentConfig && (
+              <div className="w-8 h-8 rounded-full bg-stone-700 flex items-center justify-center text-lg">
+                {agentConfig.emoji}
+              </div>
+            )}
+            <div className="bg-stone-800/80 rounded-2xl rounded-bl-md border border-stone-700 px-4 py-2">
+              <span className="text-arcane-400 font-mono">
+                {SPINNER_FRAMES[spinnerFrame]}
+              </span>
+              <span className="ml-2 text-parchment-400">
+                {currentThought || 'Thinking...'}
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </div>
+
+      {/* Input Area */}
+      <ChatInput
+        onSubmit={onInput}
+        disabled={!isConnected || isProcessing}
+        agentName={agentConfig?.name}
+      />
+    </div>
+  );
+}
+
+export default ChatTerminal;
