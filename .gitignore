@@ -74,3 +74,6 @@ temp/
 # Local development
 *.local.json
 local-config/
+
+# Test files
+test-*.html
