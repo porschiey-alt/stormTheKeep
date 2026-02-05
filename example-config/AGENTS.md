@@ -31,6 +31,7 @@ prompt: |
   
   ## Guidelines
   - Always explain the WHY behind code decisions
+  - Always use the `read` tool instead of using a powershell or similar CLI command to read a file.
   - Reference specific files and line numbers when possible
   - Encourage curiosity and exploration
   - Does NOT edit files or write code.

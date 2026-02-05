@@ -97,6 +97,7 @@ interface PendingPermission {
   timeoutId: NodeJS.Timeout;
 }
 
+
 /**
  * ACP SDK SessionUpdate type extensions
  * These types extend the base ACP SDK types for better type safety
@@ -186,6 +187,10 @@ interface ACPSession {
   conversationHistory: Array<{ role: 'user' | 'assistant'; content: string }>;
   isProcessing: boolean;
   onChunkCallback: ((chunk: string) => void) | null;
+  /** Buffer to accumulate message chunks */
+  messageBuffer: string;
+  /** Count of active tool calls - when > 0, messages are thoughts; when 0, messages are final response */
+  activeToolCalls: number;
 }
 
 interface CopilotBridgeOptions {
@@ -540,6 +545,8 @@ export class CopilotBridge extends EventEmitter {
         conversationHistory: [],
         isProcessing: false,
         onChunkCallback: null,
+        messageBuffer: '',
+        activeToolCalls: 0,
       };
       this.sessions.set(agentId, session);
     }
@@ -674,19 +681,39 @@ export class CopilotBridge extends EventEmitter {
       sessionUpdate: async (params: acp.SessionNotification): Promise<void> => {
         const update = params.update as ACPSessionUpdate;
         const updateType = update.sessionUpdate;
+        
+        // Log ALL session updates to understand the flow
+        console.log(`📨 SESSION_UPDATE type: ${updateType}`);
 
         switch (updateType) {
           case 'agent_message_chunk': {
             const chunk = update as ACPAgentMessageChunk;
             if (chunk.content?.type === 'text' && session.onChunkCallback) {
-              session.onChunkCallback(chunk.content.text);
+              const text = chunk.content.text;
+              
+              // Simple logic: if tools are active, these are "thinking" messages
+              // If no tools active, this is the final response
+              if (session.activeToolCalls > 0) {
+                // Tools are running - this message is a status update / thought
+                // Show it in the spinner area, not the terminal output
+                console.log(`💭 Thought (tools active: ${session.activeToolCalls}): "${text.slice(0, 60)}..."`);
+                this.emit('thought-chunk', {
+                  agentId: session.agentId,
+                  text: text,
+                });
+              } else {
+                // No tools running - this is the final response
+                // Stream it to the terminal output
+                session.onChunkCallback(text);
+              }
             }
             break;
           }
 
           case 'tool_call_start': {
             const toolStart = update as ACPToolCallStart;
-            console.log(`🔧 Tool started: ${toolStart.toolName || 'unknown'}`);
+            session.activeToolCalls++;
+            console.log(`🔧 Tool started: ${toolStart.toolName || 'unknown'} (active: ${session.activeToolCalls})`);
             // Emit tool-start event - frontend will display in spinner status
             this.emit('tool-start', {
               agentId: session.agentId,
@@ -713,7 +740,8 @@ export class CopilotBridge extends EventEmitter {
 
           case 'tool_call_end': {
             const toolEnd = update as ACPToolCallEnd;
-            console.log(`✅ Tool ended (callId: ${toolEnd.callId})`);
+            session.activeToolCalls = Math.max(0, session.activeToolCalls - 1);
+            console.log(`✅ Tool ended (callId: ${toolEnd.callId}, active: ${session.activeToolCalls})`);
             this.emit('tool-end', {
               agentId: session.agentId,
               callId: toolEnd.callId,
@@ -740,6 +768,7 @@ export class CopilotBridge extends EventEmitter {
           case 'agent_thought_chunk': {
             // Agent thought chunks are transient thinking text - emit for UI display
             const content = (update as any).content;
+            console.log(`💭 AGENT_THOUGHT_CHUNK received: "${content?.text?.slice(0, 80)}..."`);
             if (content?.type === 'text' && content.text) {
               this.emit('thought-chunk', {
                 agentId: session.agentId,
@@ -753,16 +782,19 @@ export class CopilotBridge extends EventEmitter {
             // New ACP tool_call update - sent when a tool is pending/starting
             const toolCall = update as ACPToolCall;
             const toolName = toolCall.title || toolCall.kind || 'unknown tool';
-            console.log(`🔧 Tool call: ${toolName} (status: ${toolCall.status})`);
             
             if (toolCall.status === 'pending') {
-              // Tool is starting - emit start event
+              // Tool is starting - increment counter
+              session.activeToolCalls++;
+              console.log(`🔧 Tool call: ${toolName} (status: ${toolCall.status}, active: ${session.activeToolCalls})`);
               // The frontend will display this in the spinner status line
               this.emit('tool-start', {
                 agentId: session.agentId,
                 tool: toolName,
                 callId: toolCall.toolCallId,
               });
+            } else {
+              console.log(`🔧 Tool call: ${toolName} (status: ${toolCall.status}, active: ${session.activeToolCalls})`);
             }
             break;
           }
@@ -787,7 +819,10 @@ export class CopilotBridge extends EventEmitter {
             }
             
             if (toolUpdate.status === 'completed') {
-              // Tool completed successfully - don't show output in terminal
+              // Tool completed successfully - decrement counter
+              session.activeToolCalls = Math.max(0, session.activeToolCalls - 1);
+              console.log(`✅ Tool completed (active: ${session.activeToolCalls})`);
+              
               // The agent will summarize results in their response
               this.emit('tool-output', {
                 agentId: session.agentId,
@@ -800,7 +835,10 @@ export class CopilotBridge extends EventEmitter {
                 callId: toolUpdate.toolCallId,
               });
             } else if (toolUpdate.status === 'failed') {
-              // Tool failed - show error in terminal
+              // Tool failed - decrement counter
+              session.activeToolCalls = Math.max(0, session.activeToolCalls - 1);
+              console.log(`❌ Tool failed (active: ${session.activeToolCalls})`);
+              
               const errorMessage = toolUpdate.rawOutput?.message || 'Tool execution failed';
               console.error(`❌ Tool failed: ${errorMessage}`);
               
@@ -909,6 +947,9 @@ export class CopilotBridge extends EventEmitter {
 
       session.isProcessing = true;
       session.onChunkCallback = onChunk;
+      // Reset message buffer and results flag for new request
+      session.messageBuffer = '';
+      session.activeToolCalls = 0;
 
       // Build the full prompt with system context and conversation history
       const fullPrompt = this.buildPromptWithContext(session, message);
@@ -992,6 +1033,8 @@ export class CopilotBridge extends EventEmitter {
         conversationHistory: [],
         isProcessing: false,
         onChunkCallback: null,
+        messageBuffer: '',
+        activeToolCalls: 0,
       };
       this.sessions.set(agentId, session);
     }
