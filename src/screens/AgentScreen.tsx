@@ -17,8 +17,9 @@ export default function AgentScreen() {
   const { allAgents, getAgentLevel } = useParty();
   const { isQuestAvailable, isQuestCompleted, getAgentProgress } = useQuest();
 
-  // Validate agent ID
-  if (!agentId || !['lorekeeper', 'blacksmith', 'boredguy', 'protege', 'wizard'].includes(agentId)) {
+  // Validate agent ID - check if it exists in the configured agents
+  const validAgentIds = Object.keys(agents);
+  if (!agentId || !validAgentIds.includes(agentId)) {
     return <Navigate to="/" replace />;
   }
 

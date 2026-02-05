@@ -1,0 +1,46 @@
+{
+  "$schema": "../schemas/agents-config.schema.json",
+  "agents": {
+    "lorekeeper": {
+      "role": "Research Agent",
+      "permissions": {
+        "canEditCode": false,
+        "canRunCommands": false
+      },
+      "rpiPhase": "research"
+    },
+    "blacksmith": {
+      "role": "Quality Agent",
+      "permissions": {
+        "canEditCode": false,
+        "canRunCommands": true
+      },
+      "rpiPhase": "implement"
+    },
+    "boredguy": {
+      "role": "Implementation Agent",
+      "permissions": {
+        "canEditCode": true,
+        "canRunCommands": true
+      },
+      "rpiPhase": "implement"
+    },
+    "protege": {
+      "role": "Feature Agent",
+      "permissions": {
+        "canEditCode": true,
+        "canRunCommands": true
+      },
+      "rpiPhase": "all"
+    },
+    "wizard": {
+      "role": "Architecture Agent",
+      "permissions": {
+        "canEditCode": true,
+        "canRunCommands": true
+      },
+      "rpiPhase": "all"
+    }
+  },
+  "unlockOrder": ["lorekeeper", "blacksmith", "boredguy", "protege", "wizard"]
+}

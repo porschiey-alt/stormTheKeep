@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import type { AgentDefinition } from './agentsParser.js';
+import type { MergedAgentDefinition } from './agentConfigMerger.js';
 export type AgentId = 'lorekeeper' | 'blacksmith' | 'boredguy' | 'protege' | 'wizard';
 /**
  * Agent permissions for the Copilot bridge
@@ -66,7 +66,7 @@ export declare class CopilotBridge extends EventEmitter {
      */
     setWorkingDirectory(directory: string): void;
     /**
-     * Get agent permissions from AGENT_PERMISSIONS constant
+     * Get agent permissions from merged config or fall back to AGENT_PERMISSIONS constant
      */
     private getAgentPermissions;
     /**
@@ -86,9 +86,9 @@ export declare class CopilotBridge extends EventEmitter {
      */
     private getDenialMessage;
     /**
-     * Set agent definitions from AGENTS.md
+     * Set agent definitions from merged configuration
      */
-    setAgentDefinitions(definitions: Map<string, AgentDefinition>): void;
+    setAgentDefinitions(definitions: Map<string, MergedAgentDefinition>): void;
     /**
      * Check if Copilot CLI is available
      */

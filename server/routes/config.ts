@@ -2,6 +2,7 @@ import { Router } from 'express';
 import fs from 'fs/promises';
 import path from 'path';
 import { resolveConfigPath } from '../utils/configPath.js';
+import { getAgentIds } from '../services/agentRegistry.js';
 
 export const configRouter = Router();
 
@@ -50,7 +51,7 @@ configRouter.get('/quests', async (_req, res) => {
     // Sort by agent then order
     quests.sort((a: any, b: any) => {
       if (a.agent !== b.agent) {
-        const order = ['lorekeeper', 'blacksmith', 'boredguy', 'protege', 'wizard'];
+        const order = getAgentIds();
         return order.indexOf(a.agent) - order.indexOf(b.agent);
       }
       return a.order - b.order;

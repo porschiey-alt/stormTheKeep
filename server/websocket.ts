@@ -1,6 +1,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { Server } from 'http';
-import { loadAgentDefinitions, agentDefinitionsToObject } from './services/agentsParser.js';
+import { loadMergedAgentConfig, mergedDefinitionsToObject, loadRootAgentConfig } from './services/agentConfigMerger.js';
+import { initializeAgentRegistry, getAgentIds, isValidAgentId } from './services/agentRegistry.js';
 import { copilotBridge, type AgentId, type PermissionRequest } from './services/copilotBridge.js';
 
 // PTY manager type for type safety
@@ -113,15 +114,16 @@ function handleBuiltinCommand(
       
     case 'switch':
       if (args.length === 0) {
-        response = '⚠️ Usage: /switch <agent>\nAvailable: lorekeeper, blacksmith, boredguy, protege, wizard';
+        const validAgents = getAgentIds();
+        response = `⚠️ Usage: /switch <agent>\nAvailable: ${validAgents.join(', ')}`;
       } else {
         const targetAgent = args[0].toLowerCase() as AgentId;
-        const validAgents: AgentId[] = ['lorekeeper', 'blacksmith', 'boredguy', 'protege', 'wizard'];
-        if (validAgents.includes(targetAgent)) {
+        if (isValidAgentId(targetAgent)) {
           sendMessage(ws, 'switch-agent', { agentId: targetAgent });
           return {};
         } else {
-          response = `⚠️ Unknown agent: ${args[0]}\nAvailable: lorekeeper, blacksmith, boredguy, protege, wizard`;
+          const validAgents = getAgentIds();
+          response = `⚠️ Unknown agent: ${args[0]}\nAvailable: ${validAgents.join(', ')}`;
         }
       }
       break;
@@ -166,9 +168,15 @@ function sendMessage(ws: WebSocket, type: string, payload: unknown): void {
 export async function initWebSocket(server: Server): Promise<WebSocketServer> {
   console.log('🔌 Initializing WebSocket server for CLI (PTY + ACP modes)...');
   
-  // Load agent definitions
-  const agentDefinitions = await loadAgentDefinitions();
+  // Load merged agent definitions (root + repo)
+  const { definitions: agentDefinitions, unlockOrder } = await loadMergedAgentConfig();
   copilotBridge.setAgentDefinitions(agentDefinitions);
+  
+  // Initialize agent registry for runtime lookups
+  const rootConfig = await loadRootAgentConfig();
+  initializeAgentRegistry(rootConfig);
+  
+  console.log(`📜 Loaded agent unlock order: ${unlockOrder.join(', ')}`);
   
   // Check Copilot availability
   const copilotAvailable = await copilotBridge.checkCopilotAvailable();
@@ -288,7 +296,7 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     // Send initial connection message
     sendMessage(ws, 'connected', {
       message: 'Connected to Storm the Keep CLI',
-      agentDefinitions: agentDefinitionsToObject(agentDefinitions),
+      agentDefinitions: mergedDefinitionsToObject(agentDefinitions),
       mode: currentMode,
       modesAvailable: {
         pty: ptyAvailable,

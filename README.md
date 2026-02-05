@@ -76,6 +76,24 @@ git submodule update
 
 ## 🔧 Configuration
 
+Storm the Keep uses a **two-tier configuration system** that separates core agent behavior (managed centrally) from repository-specific customization (managed by you).
+
+### Two-Tier Configuration
+
+1. **Root Configuration** (`.stk-root-config/` - in this repo)
+   - Core agent instructions and safety guidelines
+   - Agent permissions and capabilities
+   - Generic role definitions
+   - Cannot be overridden by downstream repos
+
+2. **Repository Configuration** (`.stk-config/` - in your repo)
+   - Custom agent names and personalities
+   - Repository-specific context
+   - Quests and unlock messages
+   - Inherits all core instructions from root
+
+This ensures consistent safety and behavior while allowing full customization of personality and context.
+
 Create a `.stk-config` directory in your repository root with the following structure:
 
 ```
@@ -120,6 +138,30 @@ your-repo/
   }
 }
 ```
+
+### AGENTS.md (Optional)
+
+Customize agent personalities and add repository-specific context. Your customizations will be **merged** with the core agent instructions.
+
+```markdown
+---
+name: Lorekeeper
+description: Your custom description
+prompt: |
+  # Repository-Specific Personality
+  
+  You are The Lorekeeper of OUR SPECIFIC codebase.
+  Special context about OUR repository goes here.
+  
+  ## Our Conventions
+  - We use X pattern for Y
+  - Our testing strategy is Z
+---
+```
+
+**Important**: Core safety guidelines and permissions are inherited from the root configuration and cannot be overridden. Your AGENTS.md should focus on personality and repository-specific context.
+
+For detailed examples, see `.stk-root-config/README.md` and `example-config/AGENTS.md`.
 
 ### Quest Definition
 

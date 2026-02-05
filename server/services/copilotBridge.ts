@@ -3,7 +3,7 @@ import { Readable, Writable } from 'stream';
 import { EventEmitter } from 'events';
 import { randomUUID } from 'crypto';
 import * as acp from '@agentclientprotocol/sdk';
-import type { AgentDefinition } from './agentsParser.js';
+import type { MergedAgentDefinition } from './agentConfigMerger.js';
 
 export type AgentId = 'lorekeeper' | 'blacksmith' | 'boredguy' | 'protege' | 'wizard';
 
@@ -217,7 +217,7 @@ const DEFAULT_PERMISSION_TIMEOUT_MS = (() => {
  */
 export class CopilotBridge extends EventEmitter {
   private sessions: Map<AgentId, ACPSession> = new Map();
-  private agentDefinitions: Map<string, AgentDefinition> = new Map();
+  private agentDefinitions: Map<string, MergedAgentDefinition> = new Map();
   private pendingPermissions: Map<string, PendingPermission> = new Map();
   private copilotPath: string;
   private workingDirectory: string;
@@ -245,9 +245,15 @@ export class CopilotBridge extends EventEmitter {
   }
 
   /**
-   * Get agent permissions from AGENT_PERMISSIONS constant
+   * Get agent permissions from merged config or fall back to AGENT_PERMISSIONS constant
    */
   private getAgentPermissions(agentId: AgentId): AgentPermissions {
+    // Try to get from merged config first
+    const definition = this.agentDefinitions.get(agentId);
+    if (definition && 'permissions' in definition) {
+      return definition.permissions;
+    }
+    // Fall back to hardcoded permissions
     return AGENT_PERMISSIONS[agentId] ?? { canEditCode: true, canRunCommands: true };
   }
 
@@ -333,9 +339,9 @@ export class CopilotBridge extends EventEmitter {
   }
 
   /**
-   * Set agent definitions from AGENTS.md
+   * Set agent definitions from merged configuration
    */
-  setAgentDefinitions(definitions: Map<string, AgentDefinition>): void {
+  setAgentDefinitions(definitions: Map<string, MergedAgentDefinition>): void {
     this.agentDefinitions = definitions;
   }
 

@@ -6,6 +6,7 @@ import { createServer } from 'http';
 import { initWebSocket } from './websocket.js';
 import { copilotBridge } from './services/copilotBridge.js';
 import { getConfigPaths, resolveConfigPath, getConfigRoot } from './utils/configPath.js';
+import { getAgentIds } from './services/agentRegistry.js';
 import { readProgress, writeProgress } from './utils/progressPath.js';
 
 const app = express();
@@ -63,7 +64,7 @@ app.get('/api/quests', async (_req, res) => {
     // Sort by agent then order
     quests.sort((a: any, b: any) => {
       if (a.agent !== b.agent) {
-        const order = ['lorekeeper', 'blacksmith', 'boredguy', 'protege', 'wizard'];
+        const order = getAgentIds();
         return order.indexOf(a.agent) - order.indexOf(b.agent);
       }
       return a.order - b.order;

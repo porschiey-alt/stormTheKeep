@@ -17,8 +17,9 @@ export interface AgentTool {
   server?: string;
 }
 
-// Map agent names to IDs
+// Map agent names to IDs (supports both repo-specific and root config names)
 const AGENT_NAME_TO_ID: Record<string, string> = {
+  // Repo-specific names (example-config)
   'lorekeeper': 'lorekeeper',
   'blacksmith': 'blacksmith',
   'bored guy': 'boredguy',
@@ -26,6 +27,12 @@ const AGENT_NAME_TO_ID: Record<string, string> = {
   'protege': 'protege',
   'protégé': 'protege',
   'wizard': 'wizard',
+  // Root config role names
+  'research agent': 'research-agent',
+  'quality agent': 'quality-agent',
+  'implementation agent': 'implementation-agent',
+  'feature agent': 'feature-agent',
+  'architecture agent': 'architecture-agent',
 };
 
 /**
