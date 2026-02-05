@@ -70,7 +70,15 @@ export declare class CopilotBridge extends EventEmitter {
      */
     private getAgentPermissions;
     /**
+     * Check if a file_write action is PR-related (for blacksmith exception)
+     * The blacksmith can write files when creating a PR in ADO/Azure DevOps
+     */
+    private isPRRelatedAction;
+    /**
      * Check if an agent is allowed to perform a specific permission type
+     * @param agentId The agent requesting permission
+     * @param permissionType The type of permission being requested
+     * @param description Optional description/title of the action (used for context-aware exceptions)
      */
     private isPermissionAllowed;
     /**

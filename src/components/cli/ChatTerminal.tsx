@@ -138,15 +138,25 @@ export function ChatTerminal({
 
         {/* Messages */}
         <AnimatePresence mode="popLayout">
-          {messages.map((msg) => (
-            <ChatMessage
-              key={msg.id}
-              message={msg}
-              agentId={activeAgent}
-              isAnimating={msg.id === animatingMessageId}
-              onAnimationComplete={handleAnimationComplete}
-            />
-          ))}
+          {messages.map((msg, index) => {
+            // Determine if this is the latest thinking message (only animate if still processing)
+            const isLatestThinking =
+              isProcessing &&
+              msg.type === 'thinking' &&
+              // Find if there's any thinking message after this one
+              !messages.slice(index + 1).some((m) => m.type === 'thinking');
+
+            return (
+              <ChatMessage
+                key={msg.id}
+                message={msg}
+                agentId={activeAgent}
+                isAnimating={msg.id === animatingMessageId}
+                isLatestThinking={isLatestThinking}
+                onAnimationComplete={handleAnimationComplete}
+              />
+            );
+          })}
         </AnimatePresence>
 
         {/* Processing indicator */}

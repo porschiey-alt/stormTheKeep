@@ -69,6 +69,15 @@ export default {
         'inner-glow': 'inset 0 0 20px rgba(59, 130, 246, 0.3)',
         'outer-glow': '0 0 20px rgba(59, 130, 246, 0.4)',
       },
+      keyframes: {
+        shimmer: {
+          '0%': { backgroundPosition: '200% 0' },
+          '100%': { backgroundPosition: '-200% 0' },
+        },
+      },
+      animation: {
+        shimmer: 'shimmer 2s ease-in-out infinite',
+      },
     },
   },
   plugins: [],

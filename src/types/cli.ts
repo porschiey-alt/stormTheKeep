@@ -3,7 +3,7 @@ import type { AgentId } from './agent';
 // CLI message types
 export interface CLIMessage {
   id: string;
-  type: 'user' | 'agent' | 'system' | 'error';
+  type: 'user' | 'agent' | 'system' | 'error' | 'thinking';
   content: string;
   timestamp: Date;
   agentId?: AgentId;

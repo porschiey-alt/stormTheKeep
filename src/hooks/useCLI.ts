@@ -186,6 +186,7 @@ export function useCLI(): UseCLIReturn {
             useCLIStore.getState().clearToolCall();
           }
         } else if (payload.isComplete) {
+          // Response complete - add the buffered content as a message
           if (responseBufferRef.current) {
             addMessage(payload.agentId, {
               type: 'agent',
@@ -198,6 +199,7 @@ export function useCLI(): UseCLIReturn {
           useCLIStore.getState().clearThought();
           useCLIStore.getState().clearToolCall();
         } else {
+          // Streaming chunk - buffer it for the final message
           responseBufferRef.current += payload.content;
         }
         break;
@@ -269,6 +271,18 @@ export function useCLI(): UseCLIReturn {
         // Agent thought chunks - transient thinking text
         const payload = message.payload as { agentId: AgentId; text: string };
         useCLIStore.getState().setThoughtChunk(payload.text);
+        break;
+      }
+
+      case 'intermediate-message': {
+        // Complete intermediate message - agent finished a thought before starting a tool
+        // Add as 'thinking' type - styled differently to show agent is still processing
+        const payload = message.payload as { agentId: AgentId; content: string };
+        addMessage(payload.agentId, {
+          type: 'thinking',
+          content: payload.content,
+          agentId: payload.agentId,
+        });
         break;
       }
 

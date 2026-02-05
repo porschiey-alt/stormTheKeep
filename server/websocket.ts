@@ -269,6 +269,13 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
       }
     };
     
+    const onIntermediateMessage = (data: { agentId: AgentId; content: string }) => {
+      if (currentMode === 'acp' && data.agentId === currentAgent) {
+        // Send intermediate message as a complete message that should be displayed immediately
+        sendMessage(ws, 'intermediate-message', data);
+      }
+    };
+    
     copilotBridge.on('permission-request', onPermissionRequest);
     copilotBridge.on('permission-timeout', onPermissionTimeout);
     copilotBridge.on('tool-start', onToolStart);
@@ -276,6 +283,7 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     copilotBridge.on('tool-end', onToolEnd);
     copilotBridge.on('tool-error', onToolError);
     copilotBridge.on('thought-chunk', onThoughtChunk);
+    copilotBridge.on('intermediate-message', onIntermediateMessage);
     
     // Send initial connection message
     sendMessage(ws, 'connected', {
@@ -496,6 +504,7 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
       copilotBridge.off('tool-end', onToolEnd);
       copilotBridge.off('tool-error', onToolError);
       copilotBridge.off('thought-chunk', onThoughtChunk);
+      copilotBridge.off('intermediate-message', onIntermediateMessage);
     });
     
     ws.on('error', (error) => {

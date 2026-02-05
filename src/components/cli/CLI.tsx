@@ -38,6 +38,7 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
     // pendingPermission from useCLI wasn't triggering re-renders
     terminalMode,
     currentToolCall,
+    currentThought,
     sendMessage,
     sendRawInput,
     switchAgent,
@@ -238,6 +239,7 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
                   messages={messages}
                   isConnected={isConnected}
                   isProcessing={isProcessing}
+                  currentThought={currentThought}
                   onInput={sendMessage}
                   onCancel={cancelProcessing}
                 />

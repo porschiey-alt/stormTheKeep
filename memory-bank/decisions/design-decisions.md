@@ -148,3 +148,29 @@ This document tracks architectural and design decisions for the Storm the Keep p
 - `src/components/cli/index.ts` - Exports new components
 
 **Plan Document:** `plans/chat-ui-transformation.md`
+
+---
+
+## Agent Permissions
+
+### Blacksmith PR-Related File Write Exception (2026-02-05)
+
+**Decision:** Allow the blacksmith agent to perform `file_write` operations specifically when the action is related to creating a Pull Request in Azure DevOps (ADO).
+
+**Rationale:**
+- The blacksmith's core role is forging Pull Requests, not writing code
+- Creating a PR in ADO requires file_write permission (for PR description files or similar)
+- Without this exception, the blacksmith cannot complete their primary function
+- The exception is narrowly scoped to PR-related actions only
+
+**Implementation:**
+- Added `isPRRelatedAction()` helper method to detect PR-related operations
+- Modified `isPermissionAllowed()` to accept description context
+- For blacksmith + file_write: check if action contains PR-related keywords
+- Keywords: "pull request", "pr", "ado", "azure devops", "azdo", "create pr", etc.
+- Logs when the blacksmith exception is triggered for debugging
+
+**Affected Files:**
+- `server/services/copilotBridge.ts` - Added exception logic in `isPermissionAllowed()`
+
+**Note:** The blacksmith still cannot write arbitrary code files - only PR-related files.

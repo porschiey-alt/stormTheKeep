@@ -252,14 +252,53 @@ export class CopilotBridge extends EventEmitter {
   }
 
   /**
-   * Check if an agent is allowed to perform a specific permission type
+   * Check if a file_write action is PR-related (for blacksmith exception)
+   * The blacksmith can write files when creating a PR in ADO/Azure DevOps
    */
-  private isPermissionAllowed(agentId: AgentId, permissionType: PermissionRequest['type']): boolean {
+  private isPRRelatedAction(description: string): boolean {
+    const lowerDesc = description.toLowerCase();
+    const prKeywords = [
+      'pull request',
+      'pull_request',
+      'pullrequest',
+      'pr ',
+      ' pr',
+      'ado',
+      'azure devops',
+      'azure-devops',
+      'azdo',
+      'create pr',
+      'submit pr',
+      'open pr',
+    ];
+    return prKeywords.some(keyword => lowerDesc.includes(keyword));
+  }
+
+  /**
+   * Check if an agent is allowed to perform a specific permission type
+   * @param agentId The agent requesting permission
+   * @param permissionType The type of permission being requested
+   * @param description Optional description/title of the action (used for context-aware exceptions)
+   */
+  private isPermissionAllowed(
+    agentId: AgentId,
+    permissionType: PermissionRequest['type'],
+    description?: string
+  ): boolean {
     const permissions = this.getAgentPermissions(agentId);
     
     switch (permissionType) {
       case 'file_write':
-        return permissions.canEditCode;
+        // Standard check: does the agent have code edit permission?
+        if (permissions.canEditCode) {
+          return true;
+        }
+        // Special exception: blacksmith can write files when creating a PR
+        if (agentId === 'blacksmith' && description && this.isPRRelatedAction(description)) {
+          console.log(`🔧 Blacksmith file_write allowed for PR-related action: "${description}"`);
+          return true;
+        }
+        return false;
       case 'shell_command':
         return permissions.canRunCommands;
       case 'file_read':
@@ -618,7 +657,8 @@ export class CopilotBridge extends EventEmitter {
         console.log(`   Options: ${params.options?.map(o => o.name).join(', ')}`);
 
         // Check if agent has permission for this action
-        if (!this.isPermissionAllowed(session.agentId, permissionRequest.type)) {
+        // Pass description for context-aware exceptions (e.g., blacksmith PR creation)
+        if (!this.isPermissionAllowed(session.agentId, permissionRequest.type, permissionRequest.description)) {
           console.log(`🚫 Permission DENIED for ${session.agentId}: ${permissionRequest.type} is not allowed`);
           
           // Get the character-appropriate denial message
@@ -682,36 +722,44 @@ export class CopilotBridge extends EventEmitter {
         const update = params.update as ACPSessionUpdate;
         const updateType = update.sessionUpdate;
         
-        // Log ALL session updates to understand the flow
-        console.log(`📨 SESSION_UPDATE type: ${updateType}`);
+        // Only log non-chunk session updates to reduce noise
+        // Chunk types fire very frequently and flood the logs
+        if (updateType !== 'agent_message_chunk' && updateType !== 'agent_thought_chunk') {
+          console.log(`📨 SESSION_UPDATE type: ${updateType}`);
+        }
 
         switch (updateType) {
           case 'agent_message_chunk': {
             const chunk = update as ACPAgentMessageChunk;
-            if (chunk.content?.type === 'text' && session.onChunkCallback) {
+            if (chunk.content?.type === 'text') {
               const text = chunk.content.text;
+              console.log(`📝 AGENT_MESSAGE_CHUNK: "${text.slice(0, 60)}..." (buffer: ${session.messageBuffer.length} chars)`);
               
-              // Simple logic: if tools are active, these are "thinking" messages
-              // If no tools active, this is the final response
-              if (session.activeToolCalls > 0) {
-                // Tools are running - this message is a status update / thought
-                // Show it in the spinner area, not the terminal output
-                console.log(`💭 Thought (tools active: ${session.activeToolCalls}): "${text.slice(0, 60)}..."`);
-                this.emit('thought-chunk', {
-                  agentId: session.agentId,
-                  text: text,
-                });
-              } else {
-                // No tools running - this is the final response
-                // Stream it to the terminal output
-                session.onChunkCallback(text);
-              }
+              // Buffer message chunks - they will either be:
+              // 1. Flushed as an "intermediate message" when a tool starts
+              // 2. Sent as the final response when processing completes
+              session.messageBuffer += text;
             }
             break;
           }
 
           case 'tool_call_start': {
             const toolStart = update as ACPToolCallStart;
+            
+            // Before incrementing tool count, check if we have buffered content
+            // If we do, this is an "intermediate message" that's complete
+            // (the agent finished a thought before starting a tool)
+            console.log(`🔍 Tool_call_start, checking buffer: ${session.messageBuffer.length} chars`);
+            if (session.messageBuffer.trim()) {
+              // Emit the buffered content as an intermediate message
+              console.log(`📤 EMITTING INTERMEDIATE MESSAGE (tool_call_start): "${session.messageBuffer.slice(0, 60)}..."`);
+              this.emit('intermediate-message', {
+                agentId: session.agentId,
+                content: session.messageBuffer,
+              });
+              session.messageBuffer = ''; // Clear the buffer
+            }
+            
             session.activeToolCalls++;
             console.log(`🔧 Tool started: ${toolStart.toolName || 'unknown'} (active: ${session.activeToolCalls})`);
             // Emit tool-start event - frontend will display in spinner status
@@ -767,8 +815,8 @@ export class CopilotBridge extends EventEmitter {
 
           case 'agent_thought_chunk': {
             // Agent thought chunks are transient thinking text - emit for UI display
+            // These show brief status updates in the spinner area
             const content = (update as any).content;
-            console.log(`💭 AGENT_THOUGHT_CHUNK received: "${content?.text?.slice(0, 80)}..."`);
             if (content?.type === 'text' && content.text) {
               this.emit('thought-chunk', {
                 agentId: session.agentId,
@@ -784,6 +832,18 @@ export class CopilotBridge extends EventEmitter {
             const toolName = toolCall.title || toolCall.kind || 'unknown tool';
             
             if (toolCall.status === 'pending') {
+              // Before incrementing tool count, check if we have buffered content
+              // If we do, this is an "intermediate message" that's complete
+              console.log(`🔍 Tool starting, checking buffer: ${session.messageBuffer.length} chars, hasCallback: ${!!session.onChunkCallback}`);
+              if (session.messageBuffer.trim()) {
+                console.log(`📤 EMITTING INTERMEDIATE MESSAGE: "${session.messageBuffer.slice(0, 60)}..."`);
+                this.emit('intermediate-message', {
+                  agentId: session.agentId,
+                  content: session.messageBuffer,
+                });
+                session.messageBuffer = ''; // Clear the buffer
+              }
+              
               // Tool is starting - increment counter
               session.activeToolCalls++;
               console.log(`🔧 Tool call: ${toolName} (status: ${toolCall.status}, active: ${session.activeToolCalls})`);
@@ -960,6 +1020,13 @@ export class CopilotBridge extends EventEmitter {
         prompt: [{ type: 'text', text: fullPrompt }],
       });
 
+      // Flush any remaining buffered content as the final response
+      // This is the "final message" that gets processed through normal flow
+      if (session.messageBuffer.trim()) {
+        onChunk(session.messageBuffer);
+        session.messageBuffer = '';
+      }
+      
       session.onChunkCallback = null;
       session.isProcessing = false;
 
