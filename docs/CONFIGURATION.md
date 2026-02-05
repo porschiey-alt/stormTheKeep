@@ -194,12 +194,13 @@ quests/
   ],
   "hints": [
     "The README is in the repository root",
-    "Use 'npm run dev' to start the server"
+    "Use 'npm run dev' to start the server",
+    "Open your File browser to browse the folder structure, or simply ask me about it above!"
   ],
   "resources": [
     {
       "title": "Getting Started Guide",
-      "url": "./docs/getting-started.md",
+      "url": "https://docs.example.com/getting-started",
       "type": "docs"
     }
   ],
@@ -438,6 +439,61 @@ Here's a complete example for a typical web application:
 4. **Progressive difficulty** - Each quest should build on previous knowledge
 5. **Real tasks** - Make quests accomplish real onboarding goals (set up env, understand architecture, make first PR)
 6. **Include resources** - Link to relevant documentation and guides
+7. **Encourage AI interaction** - Especially for Lorekeeper quests, hint users to ask the AI questions
+8. **Use absolute URLs for resources** - Resources should link to absolute URLs in your documentation system, not relative paths inside the repository
+
+---
+
+## Quest Hints Guidelines
+
+Hints should guide users through the quest objectives. For Lorekeeper quests especially, include hints that encourage users to interact with the AI agent:
+
+```json
+"hints": [
+  "Start by opening README.md in the root of the project",
+  "Use your file explorer or IDE to browse the folder structure",
+  "Open your File browser to browse the folder structure, or simply ask me about it above!",
+  "Not sure where to find something? Just ask me - I know this codebase well!"
+]
+```
+
+Good hint patterns:
+- **Navigation hints**: "Open your File browser to explore the docs/ directory"
+- **AI interaction hints**: "Ask me about the architecture above and I'll explain it!"
+- **Combined hints**: "Browse the src/ folder, or ask me to explain how the components are organized!"
+
+---
+
+## Resource URL Guidelines
+
+Resources in quests should link to **absolute URLs** rather than relative paths within the repository. This ensures:
+- Links work correctly regardless of where Storm the Keep is deployed
+- Users are directed to the canonical documentation location
+- Resources remain accessible even when browsing quests outside the IDE
+
+### Do NOT use relative paths:
+```json
+"resources": [
+  {
+    "title": "Architecture Docs",
+    "url": "./docs/architecture.md",  // ❌ Don't do this
+    "type": "docs"
+  }
+]
+```
+
+### DO use absolute URLs:
+```json
+"resources": [
+  {
+    "title": "Architecture Docs",
+    "url": "https://docs.example.com/architecture",  // ✅ Use absolute URLs
+    "type": "docs"
+  }
+]
+```
+
+When running `npm run install-config`, you'll be prompted for your documentation base URL, which will be used to generate proper resource links.
 
 ---
 

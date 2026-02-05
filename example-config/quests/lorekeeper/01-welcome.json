@@ -30,15 +30,10 @@
   "hints": [
     "The README is usually in the root of the repository",
     "Use the file explorer or 'ls' command to view folders",
+    "Open your File browser to browse the folder structure, or simply ask me about it above!",
     "Pay attention to naming conventions - they often reveal the project's architecture"
   ],
-  "resources": [
-    {
-      "title": "Project Documentation",
-      "url": "./docs",
-      "type": "docs"
-    }
-  ],
+  "resources": [],
   "verification": {
     "type": "manual",
     "config": {

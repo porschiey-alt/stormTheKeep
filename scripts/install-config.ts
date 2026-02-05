@@ -19,6 +19,7 @@ interface RepoInfo {
   description: string;
   techStack: string[];
   repoUrl: string;
+  docsBaseUrl: string;
 }
 
 const defaultConfig = {
@@ -145,9 +146,10 @@ const defaultLorekeeperQuest = {
   hints: [
     "Start by opening README.md in the root of the project",
     "Use your file explorer or IDE to browse the folder structure",
+    "Open your File browser to browse the folder structure, or simply ask me about it above!",
     "Pay attention to key directories like src/, tests/, and docs/"
   ],
-  resources: [],
+  resources: [] as { title: string; url: string; type: string }[],
   verification: {
     type: "composite",
     config: {
@@ -251,8 +253,13 @@ async function gatherRepoInfo(): Promise<RepoInfo> {
   const techStackInput = await promptUser('Tech stack (comma-separated, e.g., "TypeScript, React, Node.js"): ');
   const techStack = techStackInput ? techStackInput.split(',').map(s => s.trim()) : defaultConfig.repo.techStack;
   const repoUrl = await promptUser('Repository URL (e.g., "https://github.com/org/repo"): ') || defaultConfig.repo.repoUrl;
+  
+  console.log('\n📚 Documentation Resources');
+  console.log('Quest resources should link to absolute URLs for your documentation.');
+  console.log('This ensures links work correctly regardless of where Storm the Keep is deployed.\n');
+  const docsBaseUrl = await promptUser('Documentation base URL (e.g., "https://docs.example.com/my-project", leave empty to skip): ') || '';
 
-  return { name, description, techStack, repoUrl };
+  return { name, description, techStack, repoUrl, docsBaseUrl };
 }
 
 function createDirectory(dirPath: string): void {
@@ -304,7 +311,8 @@ async function main(): Promise<void> {
       name: repoInfo.name,
       description: repoInfo.description,
       techStack: repoInfo.techStack,
-      repoUrl: repoInfo.repoUrl
+      repoUrl: repoInfo.repoUrl,
+      docsBaseUrl: repoInfo.docsBaseUrl || undefined
     }
   };
   writeJsonFile(path.join(configPath, 'config.json'), config);
@@ -312,10 +320,17 @@ async function main(): Promise<void> {
   // Create AGENTS.md
   writeTextFile(path.join(configPath, 'AGENTS.md'), defaultAgentsMd);
 
-  // Create default quests
+  // Create default quests with resources pointing to docsBaseUrl if provided
+  const lorekeeperQuest = {
+    ...defaultLorekeeperQuest,
+    resources: repoInfo.docsBaseUrl
+      ? [{ title: "Project Documentation", url: repoInfo.docsBaseUrl, type: "docs" }]
+      : []
+  };
+  
   writeJsonFile(
     path.join(configPath, 'quests', 'lorekeeper', '01-welcome.json'),
-    defaultLorekeeperQuest
+    lorekeeperQuest
   );
   writeJsonFile(
     path.join(configPath, 'quests', 'blacksmith', '01-setup.json'),
@@ -327,7 +342,13 @@ async function main(): Promise<void> {
   console.log(`  1. Review and customize ${CONFIG_DIR}/config.json`);
   console.log(`  2. Edit ${CONFIG_DIR}/AGENTS.md to match your project context`);
   console.log(`  3. Add custom quests in ${CONFIG_DIR}/quests/`);
-  console.log(`  4. Commit the ${CONFIG_DIR} directory to your repository\n`);
+  if (repoInfo.docsBaseUrl) {
+    console.log(`  4. Update quest resources to use your documentation base URL: ${repoInfo.docsBaseUrl}`);
+    console.log(`  5. Commit the ${CONFIG_DIR} directory to your repository\n`);
+  } else {
+    console.log(`  4. When adding quest resources, use absolute URLs (not relative paths like ./docs)`);
+    console.log(`  5. Commit the ${CONFIG_DIR} directory to your repository\n`);
+  }
 }
 
 main().catch((error) => {

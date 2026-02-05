@@ -31,6 +31,7 @@
   "hints": [
     "Entry points are often named 'main', 'index', or 'app'",
     "Use Roo Code's Ask mode to get explanations about code",
+    "Not sure where to start? Ask me to explain the project structure above!",
     "Don't be afraid to ask 'why' - understanding intent is crucial"
   ],
   "resources": [

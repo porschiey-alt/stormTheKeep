@@ -41,7 +41,8 @@
   "hints": [
     "Planning can be as simple as writing down what you want to do",
     "Start small - even fixing a typo is valuable",
-    "The best plans consider potential issues before they arise"
+    "The best plans consider potential issues before they arise",
+    "Ask me to help you understand any code before you plan your changes!"
   ],
   "resources": [
     {

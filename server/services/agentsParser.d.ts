@@ -15,9 +15,9 @@ export interface AgentTool {
 export declare function parseAgentsFile(filePath: string): Promise<Map<string, AgentDefinition>>;
 /**
  * Get the path to AGENTS.md file
- * Tries parent repo config first, falls back to example config
+ * Tries parent repo .stk-config first, falls back to example config
  */
-export declare function getAgentsFilePath(basePath: string): {
+export declare function getAgentsFilePath(): {
     parentPath: string;
     examplePath: string;
 };
@@ -25,7 +25,7 @@ export declare function getAgentsFilePath(basePath: string): {
  * Load agent definitions from AGENTS.md
  * Returns a map of agentId -> AgentDefinition
  */
-export declare function loadAgentDefinitions(basePath: string): Promise<Map<string, AgentDefinition>>;
+export declare function loadAgentDefinitions(): Promise<Map<string, AgentDefinition>>;
 /**
  * Convert Map to plain object for JSON serialization
  */

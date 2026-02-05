@@ -230,6 +230,16 @@ export class CopilotBridge extends EventEmitter {
   }
 
   /**
+   * Set the working directory for new ACP sessions.
+   * This should be called before initializing sessions to ensure terminals
+   * launch in the correct directory (e.g., the repo root where config was found).
+   */
+  setWorkingDirectory(directory: string): void {
+    this.workingDirectory = directory;
+    console.log(`📁 CopilotBridge working directory set to: ${directory}`);
+  }
+
+  /**
    * Get agent permissions from AGENT_PERMISSIONS constant
    */
   private getAgentPermissions(agentId: AgentId): AgentPermissions {

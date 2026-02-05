@@ -5,7 +5,7 @@ import fs from 'fs/promises';
 import { createServer } from 'http';
 import { initWebSocket } from './websocket.js';
 import { copilotBridge } from './services/copilotBridge.js';
-import { getConfigPaths, resolveConfigPath } from './utils/configPath.js';
+import { getConfigPaths, resolveConfigPath, getConfigRoot } from './utils/configPath.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -166,6 +166,10 @@ app.get('/api/status', async (_req, res) => {
 // Start server with WebSocket support
 async function startServer() {
   const { parentPath, examplePath } = getConfigPaths();
+  
+  // Set the working directory for copilot bridge to the repo root (parent of config dir)
+  const configRoot = await getConfigRoot();
+  copilotBridge.setWorkingDirectory(configRoot);
   
   // Initialize WebSocket server for CLI
   await initWebSocket(server);
