@@ -41,6 +41,8 @@ interface GameStore {
   toggleSidebar: () => void;
   toggleSound: () => void;
   toggleAnimations: () => void;
+  setAgentNotification: (agentId: AgentId, hasNotification: boolean) => void;
+  clearAgentNotification: (agentId: AgentId) => void;
   
   // Copilot actions
   markCopilotLoginChecked: () => void;
@@ -82,6 +84,13 @@ const initialUIState: UIState = {
   sidebarCollapsed: false,
   soundEnabled: true,
   animationsEnabled: true,
+  agentNotifications: {
+    lorekeeper: false,
+    blacksmith: false,
+    boredguy: false,
+    protege: false,
+    wizard: false,
+  },
 };
 
 // Calculate level from XP (simple formula: level = floor(sqrt(xp / 100)) + 1)
@@ -263,6 +272,26 @@ export const useGameStore = create<GameStore>()(
         },
       })),
       
+      setAgentNotification: (agentId, hasNotification) => set((state) => ({
+        ui: {
+          ...state.ui,
+          agentNotifications: {
+            ...state.ui.agentNotifications,
+            [agentId]: hasNotification,
+          },
+        },
+      })),
+      
+      clearAgentNotification: (agentId) => set((state) => ({
+        ui: {
+          ...state.ui,
+          agentNotifications: {
+            ...state.ui.agentNotifications,
+            [agentId]: false,
+          },
+        },
+      })),
+      
       // Login tracking actions
       markCopilotLoginChecked: () => set({
         hasCheckedCopilotLogin: true,
@@ -289,8 +318,33 @@ export const useGameStore = create<GameStore>()(
           soundEnabled: state.ui.soundEnabled,
           animationsEnabled: state.ui.animationsEnabled,
           sidebarCollapsed: state.ui.sidebarCollapsed,
+          agentNotifications: state.ui.agentNotifications,
         },
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = persistedState as Partial<GameStore> | undefined;
+        if (!persisted) return currentState;
+        return {
+          ...currentState,
+          ...persisted,
+          ui: {
+            ...currentState.ui,
+            ...(persisted.ui ?? {}),
+            agentNotifications: {
+              ...currentState.ui.agentNotifications,
+              ...(persisted.ui?.agentNotifications ?? {}),
+            },
+          },
+          party: {
+            ...currentState.party,
+            ...(persisted.party ?? {}),
+            agentXP: {
+              ...currentState.party.agentXP,
+              ...(persisted.party?.agentXP ?? {}),
+            },
+          },
+        };
+      },
     }
   )
 );

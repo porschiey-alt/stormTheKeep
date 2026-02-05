@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, forwardRef } from 'react';
 import { motion } from 'framer-motion';
 import { markdownToHtml, containsMarkdown } from '@/utils/markdownToHtml';
 import type { AgentId } from '@/types/agent';
@@ -34,13 +34,13 @@ const CHAR_DELAY = 5;
  * - Typewriter animation for agent responses
  * - Different styling for user/agent/system/error messages
  */
-export function ChatMessage({
+export const ChatMessage = forwardRef<HTMLDivElement, ChatMessageProps>(function ChatMessage({
   message,
   agentId,
   isAnimating = false,
   isLatestThinking = false,
   onAnimationComplete,
-}: ChatMessageProps) {
+}, ref) {
   const [displayedContent, setDisplayedContent] = useState('');
   const [isComplete, setIsComplete] = useState(!isAnimating);
   const animationRef = useRef<NodeJS.Timeout | null>(null);
@@ -163,6 +163,7 @@ export function ChatMessage({
   if (message.type === 'thinking') {
     return (
       <motion.div
+        ref={ref}
         initial={{ opacity: 0, y: 5 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.15 }}
@@ -202,6 +203,7 @@ export function ChatMessage({
 
   return (
     <motion.div
+      ref={ref}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
@@ -235,6 +237,6 @@ export function ChatMessage({
       </div>
     </motion.div>
   );
-}
+});
 
 export default ChatMessage;

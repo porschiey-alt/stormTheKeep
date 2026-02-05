@@ -1,0 +1,175 @@
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { X, ChevronRight, CheckCircle, Circle, Lock, Scroll } from 'lucide-react';
+import { useQuest } from '@/hooks/useQuest';
+import type { Quest } from '@/types/quest';
+import QuestDetailPanel from './QuestDetailPanel';
+
+interface QuestSidebarProps {
+  quests: Quest[];
+}
+
+export default function QuestSidebar({ quests }: QuestSidebarProps) {
+  const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
+  const { isQuestAvailable, isQuestCompleted } = useQuest();
+
+  // Find active quest (started but not completed)
+  const activeQuest = quests.find(q => {
+    const available = isQuestAvailable(q.id);
+    const completed = isQuestCompleted(q.id);
+    return available && !completed;
+  });
+
+  const handleQuestClick = (quest: Quest) => {
+    const available = isQuestAvailable(quest.id);
+    const completed = isQuestCompleted(quest.id);
+    if (available || completed) {
+      setSelectedQuest(quest);
+    }
+  };
+
+  return (
+    <>
+      {/* Quest Sidebar */}
+      <aside className="w-64 fantasy-panel border-r-2 border-arcane-700/30 overflow-y-auto flex-shrink-0">
+        <div className="p-4">
+          <h3 className="font-medieval text-lg text-arcane-400 mb-4">
+            Quest Log
+          </h3>
+
+          {/* Active Quest */}
+          {activeQuest && (
+            <div className="mb-4">
+              <p className="text-xs text-parchment-500 mb-2">Active Quest</p>
+              <button
+                onClick={() => handleQuestClick(activeQuest)}
+                className="w-full fantasy-panel p-3 hover:bg-stone-700/50 transition-colors text-left"
+              >
+                <div className="flex items-start gap-2">
+                  <div className="w-8 h-8 rounded-full bg-royal-800/50 flex items-center justify-center flex-shrink-0">
+                    <Scroll size={16} className="text-royal-400" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medieval text-sm text-parchment-200 mb-1">
+                      {activeQuest.title}
+                    </p>
+                    <p className="text-xs text-parchment-500 line-clamp-2">
+                      {activeQuest.description}
+                    </p>
+                  </div>
+                  <ChevronRight size={16} className="text-parchment-400 flex-shrink-0" />
+                </div>
+              </button>
+            </div>
+          )}
+
+          {/* All Quests */}
+          <div>
+            <p className="text-xs text-parchment-500 mb-2">
+              All Quests ({quests.length})
+            </p>
+            <div className="space-y-2">
+              {quests.map((quest) => {
+                const isAvailable = isQuestAvailable(quest.id);
+                const isCompleted = isQuestCompleted(quest.id);
+                const canInteract = isAvailable || isCompleted;
+
+                return (
+                  <button
+                    key={quest.id}
+                    onClick={() => handleQuestClick(quest)}
+                    disabled={!canInteract}
+                    className={`
+                      w-full flex items-center gap-2 p-2 rounded-lg text-left transition-colors
+                      ${isCompleted
+                        ? 'bg-green-900/20 border border-green-700/30 hover:bg-green-900/30'
+                        : isAvailable
+                          ? 'bg-stone-700/30 border border-stone-600/30 hover:bg-stone-700/50'
+                          : 'bg-stone-800/20 border border-stone-700/20 opacity-50 cursor-not-allowed'
+                      }
+                    `}
+                  >
+                    <div className={`
+                      w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0
+                      ${isCompleted
+                        ? 'bg-green-800/50 text-green-400'
+                        : isAvailable
+                          ? 'bg-royal-800/50 text-royal-400'
+                          : 'bg-stone-700/50 text-stone-500'
+                      }
+                    `}>
+                      {isCompleted ? (
+                        <CheckCircle size={14} />
+                      ) : isAvailable ? (
+                        <Circle size={14} />
+                      ) : (
+                        <Lock size={12} />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-xs font-medieval ${
+                        isCompleted ? 'text-green-400' : isAvailable ? 'text-parchment-200' : 'text-parchment-600'
+                      }`}>
+                        {quest.title}
+                      </p>
+                    </div>
+                    {canInteract && (
+                      <ChevronRight size={14} className="text-parchment-400 flex-shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Quest Detail Panel - Overlay */}
+      <AnimatePresence>
+        {selectedQuest && (
+          <>
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSelectedQuest(null)}
+              className="fixed inset-0 bg-black/60 z-40"
+            />
+            
+            {/* Panel */}
+            <motion.div
+              initial={{ x: -400, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -400, opacity: 0 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              className="fixed left-0 top-0 bottom-0 w-[600px] z-50 fantasy-panel border-r-2 border-arcane-700/50 overflow-y-auto"
+            >
+              {/* Close Button */}
+              <div className="sticky top-0 bg-stone-900/95 border-b border-arcane-700/30 p-4 flex items-center justify-between z-10">
+                <h2 className="font-medieval text-xl text-arcane-400">
+                  Quest Details
+                </h2>
+                <button
+                  onClick={() => setSelectedQuest(null)}
+                  className="p-2 text-parchment-400 hover:text-arcane-400 transition-colors"
+                  title="Close"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Quest Content */}
+              <div className="p-6">
+                <QuestDetailPanel 
+                  quest={selectedQuest}
+                  isCompleted={isQuestCompleted(selectedQuest.id)}
+                />
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}

@@ -38,6 +38,13 @@ const resetStore = () => {
       sidebarCollapsed: false,
       soundEnabled: true,
       animationsEnabled: true,
+      agentNotifications: {
+        lorekeeper: false,
+        blacksmith: false,
+        boredguy: false,
+        protege: false,
+        wizard: false,
+      },
     },
     hasCheckedCopilotLogin: false,
   });

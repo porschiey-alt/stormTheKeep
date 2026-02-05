@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { AgentId } from '@/types/agent';
 import type { CLIMessage, AgentDefinition, CLIState, CLIActions, PermissionRequest } from '@/types/cli';
+import { useGameStore } from './gameStore';
 
 // Generate unique message ID
 const generateId = () => `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -81,6 +82,12 @@ export const useCLIStore = create<CLIStore>()(
         id: generateId(),
         timestamp: new Date(),
       };
+
+      // If this is an agent message and the agent is not currently active, set notification
+      const state = get();
+      if (message.type === 'agent' && state.activeAgent !== agentId) {
+        useGameStore.getState().setAgentNotification(agentId, true);
+      }
 
       set((state) => {
         const session = state.sessions[agentId];

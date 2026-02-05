@@ -11,6 +11,7 @@ build/
 
 # TypeScript build info
 *.tsbuildinfo
+*.d.ts
 
 # Environment variables
 .env
@@ -80,3 +81,6 @@ local-config/
 example-config/progress/
 # Test files
 test-*.html
+
+# Game saves
+example-config/progress/**

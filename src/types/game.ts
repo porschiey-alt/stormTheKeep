@@ -25,6 +25,8 @@ export interface UIState {
   sidebarCollapsed: boolean;
   soundEnabled: boolean;
   animationsEnabled: boolean;
+  // Track which agents have unread messages (notification badges)
+  agentNotifications: Record<AgentId, boolean>;
 }
 
 export interface DialogContent {
@@ -76,4 +78,11 @@ export const INITIAL_UI: UIState = {
   sidebarCollapsed: false,
   soundEnabled: true,
   animationsEnabled: true,
+  agentNotifications: {
+    lorekeeper: false,
+    blacksmith: false,
+    boredguy: false,
+    protege: false,
+    wizard: false,
+  },
 };
