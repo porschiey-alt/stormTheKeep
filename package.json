@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "install-config": "tsx scripts/install-config.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^0.13.1",
