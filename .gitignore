@@ -75,5 +75,8 @@ temp/
 *.local.json
 local-config/
 
+# Player progress files (stored in config directories)
+.stk-config/progress/
+example-config/progress/
 # Test files
 test-*.html

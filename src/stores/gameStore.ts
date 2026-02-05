@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { createServerStorage } from '@/utils/serverStorage';
 import type { 
   Player, 
   PartyState, 
@@ -278,7 +279,7 @@ export const useGameStore = create<GameStore>()(
     }),
     {
       name: 'storm-the-keep-progress',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => createServerStorage()),
       partialize: (state) => ({
         player: state.player,
         party: state.party,

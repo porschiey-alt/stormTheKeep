@@ -6,6 +6,7 @@ import { createServer } from 'http';
 import { initWebSocket } from './websocket.js';
 import { copilotBridge } from './services/copilotBridge.js';
 import { getConfigPaths, resolveConfigPath, getConfigRoot } from './utils/configPath.js';
+import { readProgress, writeProgress } from './utils/progressPath.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -103,6 +104,56 @@ app.post('/api/verify', async (req, res) => {
       success: false,
       message: 'Verification failed',
       error: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
+});
+
+// GET /api/progress - Load player progress
+app.get('/api/progress', async (_req, res) => {
+  try {
+    const progress = await readProgress();
+    
+    if (progress === null) {
+      // No progress file exists yet, return empty state
+      res.json({});
+    } else {
+      res.json(progress);
+    }
+  } catch (error) {
+    console.error('Error loading progress:', error);
+    res.status(500).json({
+      error: 'Failed to load progress',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    });
+  }
+});
+
+// POST /api/progress - Save player progress
+app.post('/api/progress', async (req, res) => {
+  try {
+    const progressData = req.body;
+    
+    // Basic validation to ensure we have an object
+    if (!progressData || typeof progressData !== 'object' || Array.isArray(progressData)) {
+      res.status(400).json({
+        success: false,
+        error: 'Invalid progress data format',
+      });
+      return;
+    }
+    
+    await writeProgress(progressData);
+    
+    res.json({
+      success: true,
+      message: 'Progress saved successfully'
+    });
+  } catch (error) {
+    console.error('Error saving progress:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to save progress',
+      details: error instanceof Error ? error.message : 'Unknown error'
     });
   }
 });
