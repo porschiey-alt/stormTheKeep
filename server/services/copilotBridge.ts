@@ -546,7 +546,7 @@ export class CopilotBridge extends EventEmitter {
    */
   private async initializeACPConnection(session: ACPSession): Promise<void> {
     const copilotProcess = spawn(this.copilotPath, ['--acp', '--stdio'], {
-      stdio: ['pipe', 'pipe', 'inherit'],
+      stdio: ['pipe', 'pipe', 'pipe'],  // Capture stderr instead of inheriting
       shell: true,
       cwd: this.workingDirectory,
     });
@@ -560,6 +560,26 @@ export class CopilotBridge extends EventEmitter {
     const output = Writable.toWeb(copilotProcess.stdin) as WritableStream<Uint8Array>;
     const input = Readable.toWeb(copilotProcess.stdout) as ReadableStream<Uint8Array>;
     const stream = acp.ndJsonStream(output, input);
+
+    // Handle stderr - capture tool errors without interrupting terminal display
+    // These are non-fatal errors (like ripgrep file not found) that Copilot handles internally
+    // We log them for debugging but don't display to the user terminal
+    if (copilotProcess.stderr) {
+      copilotProcess.stderr.on('data', (data: Buffer) => {
+        const stderrText = data.toString().trim();
+        if (stderrText) {
+          // Log stderr for debugging purposes
+          // Tool errors here are typically non-fatal (missing files, etc.) that Copilot continues past
+          console.log(`⚠️  [${session.agentId}] stderr: ${stderrText}`);
+          
+          // Emit event for potential UI handling (optional)
+          this.emit('stderr', {
+            agentId: session.agentId,
+            message: stderrText,
+          });
+        }
+      });
+    }
 
     // Create ACP client with full permission and session update handling
     const client: acp.Client = {
