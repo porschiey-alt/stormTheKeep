@@ -8,8 +8,6 @@ configuration:
   manageAccess:
   - member: hsomu
     role: Maintain
-  - member: dicolomb
-    role: Maintain
   - member: brandonhush
     role: Maintain
   - member: andhesky
