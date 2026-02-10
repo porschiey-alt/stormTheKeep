@@ -6,7 +6,8 @@ import { useGameStore } from '@/stores/gameStore';
 import { useQuest } from '@/hooks/useQuest';
 import { useParty } from '@/hooks/useParty';
 import { useConfigStore } from '@/stores/configStore';
-import { questArtByAgent, mainart } from '@/art';
+import { useTheme } from '@/hooks/useTheme';
+import { getThemeMainArt, getThemeArtForAgent } from '@/art';
 import { AgentPortrait } from '@/components/party';
 import type { AgentId } from '@/types/agent';
 
@@ -17,6 +18,7 @@ export default function HubScreen() {
   const { config } = useConfigStore();
   const { getAgentProgress } = useQuest();
   const { allAgents, getAgentLevel } = useParty();
+  const { currentTheme } = useTheme();
 
   const handleAgentClick = (agentId: AgentId) => {
     navigate(`/agent/${agentId}`);
@@ -40,7 +42,7 @@ export default function HubScreen() {
       >
         <div
           className="aspect-[16/9] md:aspect-[3/1] bg-cover bg-center bg-no-repeat relative"
-          style={{ backgroundImage: `url(${mainart})` }}
+          style={{ backgroundImage: `url(${getThemeMainArt(currentTheme)})` }}
         >
           {/* Gradient overlays for readability */}
           <div className="absolute inset-0 bg-gradient-to-t from-stone-900/90 via-stone-900/30 to-stone-900/50" />
@@ -75,7 +77,7 @@ export default function HubScreen() {
         {allAgents.map((agent, index) => {
           const progress = getAgentProgress(agent.id);
           const level = getAgentLevel(agent.id);
-          const agentArt = questArtByAgent[agent.id as keyof typeof questArtByAgent];
+          const agentArt = getThemeArtForAgent(currentTheme, agent.id);
           const isComplete = progress.percentage === 100;
 
           return (
@@ -190,7 +192,7 @@ export default function HubScreen() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div
             className="relative p-4 rounded-lg border border-stone-600/30 overflow-hidden"
-            style={{ backgroundImage: `url(${questArtByAgent.lorekeeper})` }}
+            style={{ backgroundImage: `url(${getThemeArtForAgent(currentTheme, 'lorekeeper')})` }}
           >
             <div className="absolute inset-0 bg-stone-900/80" />
             <div className="relative z-10">
@@ -205,7 +207,7 @@ export default function HubScreen() {
           </div>
           <div
             className="relative p-4 rounded-lg border border-stone-600/30 overflow-hidden"
-            style={{ backgroundImage: `url(${questArtByAgent.wizard})` }}
+            style={{ backgroundImage: `url(${getThemeArtForAgent(currentTheme, 'wizard')})` }}
           >
             <div className="absolute inset-0 bg-stone-900/80" />
             <div className="relative z-10">
@@ -220,7 +222,7 @@ export default function HubScreen() {
           </div>
           <div
             className="relative p-4 rounded-lg border border-stone-600/30 overflow-hidden"
-            style={{ backgroundImage: `url(${questArtByAgent.blacksmith})` }}
+            style={{ backgroundImage: `url(${getThemeArtForAgent(currentTheme, 'blacksmith')})` }}
           >
             <div className="absolute inset-0 bg-stone-900/80" />
             <div className="relative z-10">

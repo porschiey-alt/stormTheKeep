@@ -1,4 +1,5 @@
 import type { AgentId, AgentOverride } from './agent';
+import type { ThemeConfigSettings } from './theme';
 
 // Main configuration for downstream repos
 export interface StormTheKeepConfig {
@@ -6,7 +7,7 @@ export interface StormTheKeepConfig {
   agents?: Partial<Record<AgentId, AgentOverride>>;
   progression: ProgressionConfig;
   aiIntegration?: AIIntegrationConfig;
-  theme?: ThemeConfig;
+  theme?: ThemeConfigSettings;
 }
 
 export interface RepoConfig {
@@ -29,12 +30,6 @@ export interface AIIntegrationConfig {
   apiKey?: string;
 }
 
-export interface ThemeConfig {
-  primaryColor?: string;
-  accentColor?: string;
-  customCss?: string;
-  bannerImage?: string;
-}
 
 // Default configuration
 export const DEFAULT_CONFIG: StormTheKeepConfig = {

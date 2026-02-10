@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowLeft,
   CheckCircle,
   Circle,
   ExternalLink,
@@ -182,15 +181,6 @@ export default function QuestScreen() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      {/* Back Navigation */}
-      <Link 
-        to="/"
-        className="inline-flex items-center gap-2 text-parchment-500 hover:text-parchment-300 transition-colors"
-      >
-        <ArrowLeft size={18} />
-        <span>Back to Quest Board</span>
-      </Link>
-
       {/* Quest Header */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}

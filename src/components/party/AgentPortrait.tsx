@@ -1,5 +1,7 @@
 import { Lock } from 'lucide-react';
-import type { Agent, AgentId } from '@/types/agent';
+import type { Agent } from '@/types/agent';
+import { useTheme } from '@/hooks/useTheme';
+import { getThemeAgentPortrait } from '@/art';
 
 interface AgentPortraitProps {
   agent: Agent;
@@ -16,29 +18,23 @@ const sizeClasses = {
   xl: 'w-32 h-32',
 };
 
-// Map agent IDs to their portrait images
-const agentPortraits: Record<AgentId, string> = {
-  lorekeeper: '/assets/wizard.png', // Using wizard for lorekeeper until we have a proper one
-  blacksmith: '/assets/blacksmith.png',
-  boredguy: '/assets/boredguy.png',
-  protege: '/assets/trainee.png',
-  wizard: '/assets/wizard.png',
-};
-
-export default function AgentPortrait({ 
-  agent, 
-  size = 'md', 
+export default function AgentPortrait({
+  agent,
+  size = 'md',
   locked = false,
   showName = false,
   glowing = false,
 }: AgentPortraitProps) {
+  const { currentTheme } = useTheme();
+  const portraitSrc = getThemeAgentPortrait(currentTheme, agent.id);
+
   return (
     <div className="flex flex-col items-center gap-1">
-      <div 
+      <div
         className={`
-          ${sizeClasses[size]} 
-          rounded-full 
-          flex items-center justify-center 
+          ${sizeClasses[size]}
+          rounded-full
+          flex items-center justify-center
           relative overflow-hidden
           transition-all duration-300
           ${locked
@@ -51,8 +47,8 @@ export default function AgentPortrait({
         {locked ? (
           <Lock className="text-stone-500" size={size === 'sm' ? 16 : size === 'md' ? 20 : size === 'lg' ? 32 : 40} />
         ) : (
-          <img 
-            src={agentPortraits[agent.id]} 
+          <img
+            src={portraitSrc}
             alt={agent.name}
             className="w-full h-full object-cover"
             onError={(e) => {

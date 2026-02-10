@@ -18,7 +18,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useQuest } from '@/hooks/useQuest';
-import { getArtForId } from '@/art';
+import { useTheme } from '@/hooks/useTheme';
+import { getThemeArtForId } from '@/art';
 import { FeedbackButton } from '@/components/feedback/FeedbackButton';
 import type { Quest, QuestObjective, ResourceLink, VerificationResult } from '@/types/quest';
 
@@ -35,6 +36,7 @@ interface QuestDetailPanelProps {
 }
 
 export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPanelProps) {
+  const { currentTheme } = useTheme();
   const [showHints, setShowHints] = useState(false);
   const [currentHint, setCurrentHint] = useState(0);
   const [verifying, setVerifying] = useState(false);
@@ -172,7 +174,7 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
       {/* Hero Banner */}
       <div
         className="relative rounded-lg overflow-hidden h-48 bg-cover bg-center"
-        style={{ backgroundImage: `url(${getArtForId(quest.id)})` }}
+        style={{ backgroundImage: `url(${getThemeArtForId(currentTheme, quest.id)})` }}
       >
         <div className="absolute inset-0 bg-gradient-to-t from-stone-900/95 via-stone-900/60 to-stone-900/30" />
         <div className="absolute inset-0 flex flex-col justify-end p-6">

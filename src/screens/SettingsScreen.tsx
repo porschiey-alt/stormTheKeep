@@ -1,13 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Trash2, Sparkles, AlertTriangle, Pencil, Check, X } from 'lucide-react';
+import { Trash2, Sparkles, AlertTriangle, Pencil, Check, X, Palette } from 'lucide-react';
 import { useGameStore } from '@/stores/gameStore';
 import { useConfigStore } from '@/stores/configStore';
+import { useTheme } from '@/hooks/useTheme';
 import { FeedbackButton } from '@/components/feedback/FeedbackButton';
 
 export default function SettingsScreen() {
   const { player, ui, toggleAnimations, setPlayerName, resetProgress, openDialog, closeDialog } = useGameStore();
   const { config } = useConfigStore();
+  const { currentTheme, availableThemes, setTheme, resetTheme } = useTheme();
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [editName, setEditName] = useState(player.name);
@@ -80,6 +82,83 @@ export default function SettingsScreen() {
           How has your Storm the Keep experience been so far?
         </p>
         <FeedbackButton context="feature" contextId="overall" contextName="Storm the Keep" />
+      </motion.div>
+
+      {/* Theme Selection */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.05 }}
+        className="fantasy-panel p-6"
+      >
+        <h2 className="font-medieval text-xl text-arcane-400 mb-4 flex items-center gap-2">
+          <Palette size={20} />
+          Theme
+        </h2>
+        <p className="text-parchment-500 mb-4">
+          Choose an adventure style that suits you.
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          {availableThemes.map((theme) => {
+            const isActive = currentTheme.id === theme.id;
+            return (
+              <button
+                key={theme.id}
+                onClick={() => setTheme(theme.id)}
+                className={`
+                  relative p-4 rounded-lg border-2 text-left transition-all duration-200
+                  ${isActive
+                    ? 'border-arcane-400 bg-arcane-900/30 ring-2 ring-arcane-500/30'
+                    : 'border-stone-600/50 bg-stone-800/50 hover:border-arcane-700/50 hover:bg-stone-700/50'
+                  }
+                `}
+              >
+                {/* Active indicator */}
+                {isActive && (
+                  <div className="absolute top-2 right-2">
+                    <Check size={16} className="text-arcane-400" />
+                  </div>
+                )}
+
+                {/* Color preview dots */}
+                <div className="flex gap-1.5 mb-2">
+                  <div
+                    className="w-4 h-4 rounded-full border border-white/20"
+                    style={{ backgroundColor: theme.colors.primary[500] }}
+                    title="Primary"
+                  />
+                  <div
+                    className="w-4 h-4 rounded-full border border-white/20"
+                    style={{ backgroundColor: theme.colors.secondary[500] }}
+                    title="Secondary"
+                  />
+                  <div
+                    className="w-4 h-4 rounded-full border border-white/20"
+                    style={{ backgroundColor: theme.colors.background[800] }}
+                    title="Background"
+                  />
+                </div>
+
+                <h3 className={`font-medieval text-sm ${isActive ? 'text-arcane-300' : 'text-parchment-200'}`}>
+                  {theme.name}
+                </h3>
+                <p className="text-xs text-parchment-500 mt-1 line-clamp-2">
+                  {theme.description}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Reset to default */}
+        {currentTheme.id !== 'arcane-rpg' && (
+          <button
+            onClick={resetTheme}
+            className="mt-3 text-sm text-parchment-500 hover:text-parchment-300 transition-colors underline"
+          >
+            Reset to default theme
+          </button>
+        )}
       </motion.div>
 
       {/* Preferences */}

@@ -1,4 +1,32 @@
 /** @type {import('tailwindcss').Config} */
+
+/**
+ * Helper that produces a Tailwind color value function supporting opacity modifiers.
+ * When Tailwind encounters `bg-stone-800/90`, it calls this function with an `opacityValue`,
+ * enabling `rgb(var(--color-background-800) / 0.9)`.
+ *
+ * The CSS custom properties must store space-separated RGB channels, e.g. `41 37 36`.
+ */
+function withOpacity(variableName) {
+  return ({ opacityValue }) => {
+    if (opacityValue !== undefined) {
+      return `rgb(var(${variableName}) / ${opacityValue})`;
+    }
+    return `rgb(var(${variableName}))`;
+  };
+}
+
+/**
+ * Generate a full 50-900 color scale using CSS custom properties with opacity support.
+ */
+function colorScale(prefix) {
+  const scale = {};
+  for (const shade of [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]) {
+    scale[shade] = withOpacity(`--color-${prefix}-${shade}`);
+  }
+  return scale;
+}
+
 export default {
   content: [
     "./index.html",
@@ -7,67 +35,35 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Fantasy RPG color palette - cooler silver/moonlight tones
-        parchment: {
-          50: '#fafafa',
-          100: '#f4f4f5',
-          200: '#e4e4e7',
-          300: '#d4d4d8',
-          400: '#a1a1aa',
-          500: '#71717a',
-          600: '#52525b',
-          700: '#3f3f46',
-          800: '#27272a',
-          900: '#18181b',
-        },
-        royal: {
-          50: '#f5f3ff',
-          100: '#ede9fe',
-          200: '#ddd6fe',
-          300: '#c4b5fd',
-          400: '#a78bfa',
-          500: '#8b5cf6',
-          600: '#7c3aed',
-          700: '#6d28d9',
-          800: '#5b21b6',
-          900: '#4c1d95',
-        },
-        arcane: {
-          50: '#eef5ff',
-          100: '#d9e8ff',
-          200: '#bcd8ff',
-          300: '#8ec2ff',
-          400: '#59a3ff',
-          500: '#3b82f6',
-          600: '#2563eb',
-          700: '#1d4ed8',
-          800: '#1e40af',
-          900: '#1e3a8a',
-        },
-        stone: {
-          50: '#fafaf9',
-          100: '#f5f5f4',
-          200: '#e7e5e4',
-          300: '#d6d3d1',
-          400: '#a8a29e',
-          500: '#78716c',
-          600: '#57534e',
-          700: '#44403c',
-          800: '#292524',
-          900: '#1c1917',
-        },
+        // Theme-aware colors via CSS custom properties (support opacity modifiers)
+        primary: colorScale('primary'),
+        secondary: colorScale('secondary'),
+        'theme-bg': colorScale('background'),
+        'theme-text': colorScale('text'),
+
+        // Backward-compatible named aliases (map to theme variables)
+        parchment: colorScale('text'),
+        royal: colorScale('secondary'),
+        arcane: colorScale('primary'),
+        stone: colorScale('background'),
       },
       fontFamily: {
-        medieval: ['MedievalSharp', 'cursive'],
-        body: ['Crimson Text', 'Georgia', 'serif'],
+        medieval: 'var(--font-heading)',
+        heading: 'var(--font-heading)',
+        body: 'var(--font-body)',
+        ui: 'var(--font-ui)',
+        mono: 'var(--font-monospace)',
       },
       backgroundImage: {
         'parchment-texture': "url('/assets/textures/parchment.png')",
         'stone-texture': "url('/assets/textures/stone.png')",
       },
       boxShadow: {
-        'inner-glow': 'inset 0 0 20px rgba(59, 130, 246, 0.3)',
-        'outer-glow': '0 0 20px rgba(59, 130, 246, 0.4)',
+        'inner-glow': 'var(--shadow-inner-glow)',
+        'outer-glow': 'var(--shadow-glow)',
+        'theme-sm': 'var(--shadow-sm)',
+        'theme-md': 'var(--shadow-md)',
+        'theme-lg': 'var(--shadow-lg)',
       },
       keyframes: {
         shimmer: {

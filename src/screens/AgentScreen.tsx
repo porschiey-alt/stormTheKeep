@@ -5,11 +5,12 @@ import { Star } from 'lucide-react';
 import { useConfigStore } from '@/stores/configStore';
 import { useParty } from '@/hooks/useParty';
 import { useQuest } from '@/hooks/useQuest';
+import { useTheme } from '@/hooks/useTheme';
 import { EmbeddedTerminal } from '@/components/cli';
 import { QuestSidebar } from '@/components/quest';
 import { AgentPortrait } from '@/components/party';
 import { FeedbackButton } from '@/components/feedback/FeedbackButton';
-import { questArtByAgent } from '@/art';
+import { getThemeArtForAgent } from '@/art';
 import type { AgentId } from '@/types/agent';
 import type { Quest } from '@/types/quest';
 
@@ -18,6 +19,7 @@ export default function AgentScreen() {
   const { agents, quests } = useConfigStore();
   const { allAgents, getAgentLevel } = useParty();
   const { getAgentProgress } = useQuest();
+  const { currentTheme } = useTheme();
 
   const typedAgentId = agentId as AgentId;
   const agent = allAgents.find(a => a.id === typedAgentId);
@@ -50,8 +52,8 @@ export default function AgentScreen() {
     .filter((q: Quest) => q.agent === typedAgentId)
     .sort((a: Quest, b: Quest) => a.order - b.order);
 
-  // Get agent-specific banner art
-  const bannerArt = questArtByAgent[typedAgentId as keyof typeof questArtByAgent];
+  // Get agent-specific banner art from current theme
+  const bannerArt = getThemeArtForAgent(currentTheme, typedAgentId);
 
   return (
     <div className="flex h-full gap-6">

@@ -208,6 +208,46 @@ This document tracks architectural and design decisions for the Storm the Keep p
 
 ---
 
+## Theming System
+
+### Multi-Theme Architecture (2026-02-10)
+
+**Decision:** Implement a comprehensive CSS custom property-based theming system that supports multiple visual themes, hot-swappable at runtime without code changes.
+
+**Rationale:**
+- Multiple themes increase appeal across diverse user preferences
+- CSS custom properties enable dynamic theming without rebuilds
+- Backward-compatible aliases (`arcane`, `royal`, `stone`, `parchment`) keep all existing components working
+- React Context + localStorage provides seamless persistence and config integration
+- Theme-specific agent names/titles add immersive personality per theme
+
+**Architecture:**
+- `Theme` interface defines colors (with `ColorScale` for 10 shades), fonts, effects, assets, agents, and UI overrides
+- `ThemeProvider` wraps the app, applying CSS custom properties to `:root` via `applyThemeToDOM()`
+- Tailwind config maps color utilities (`arcane-*`, `royal-*`, `stone-*`, `parchment-*`) to `var(--color-*)` properties
+- Theme selection persisted to `localStorage` key `stk-user-theme`
+- Config-level theme settings via `ThemeConfigSettings` in `config.json`
+
+**Available Themes:**
+1. **Arcane RPG** (`arcane-rpg`) — Default. Medieval fantasy, blue arcane accents, MedievalSharp font.
+2. **Cyberpunk** (`cyberpunk`) — Neon pink/cyan, dark backgrounds, Orbitron font, scanline/glitch effects.
+3. **Halo** (`halo`) — Military sci-fi green, UNSC HUD-style, Eurostile font, shield-pulse effects.
+4. **Final Fantasy** (`final-fantasy`) — Crystal blue/pink, JRPG aesthetic, Cinzel font, sparkle/magic effects.
+
+**Implementation:**
+- `src/types/theme.ts` — TypeScript interfaces for the theme system
+- `src/themes/` — Theme definition files (one per theme) + registry index
+- `src/contexts/ThemeContext.tsx` — React context provider, DOM application logic
+- `src/hooks/useTheme.ts` — Convenience hook re-exporting context
+- `tailwind.config.js` — Colors/fonts mapped to CSS custom properties
+- `src/index.css` — CSS custom property defaults + theme-specific animations
+- `src/App.tsx` — Wraps app content with `ThemeProvider`
+- `src/screens/SettingsScreen.tsx` — Theme switcher UI with color previews
+
+**Plan Document:** `research/themes-implementation-plan.md`
+
+---
+
 ## Settings & Preferences
 
 ### Settings Screen Layout & Animation Toggle (2026-02-10)

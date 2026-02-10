@@ -3,6 +3,8 @@ import { Routes, Route } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { useGameStore } from '@/stores/gameStore';
 import { useConfigLoader } from '@/hooks/useConfigLoader';
+import { useConfigStore } from '@/stores/configStore';
+import { ThemeProvider } from '@/contexts/ThemeContext';
 import Layout from '@/components/layout/Layout';
 import IntroScreen from '@/screens/IntroScreen';
 import HubScreen from '@/screens/HubScreen';
@@ -13,7 +15,7 @@ import LoadingScreen from '@/screens/LoadingScreen';
 import ErrorScreen from '@/screens/ErrorScreen';
 import { PrivacyBanner } from '@/components/privacy/PrivacyBanner';
 
-function App() {
+function AppContent() {
   const { isLoading, error } = useConfigLoader();
   const playerName = useGameStore((state) => state.player.name);
   const animationsEnabled = useGameStore((state) => state.ui.animationsEnabled);
@@ -53,6 +55,20 @@ function App() {
       </Layout>
       <PrivacyBanner />
     </MotionConfig>
+  );
+}
+
+function App() {
+  const config = useConfigStore((state) => state.config);
+
+  // Read theme settings from config if available
+  const defaultThemeId = config?.theme?.default ?? 'arcane-rpg';
+  const allowUserOverride = config?.theme?.allowUserOverride ?? true;
+
+  return (
+    <ThemeProvider defaultThemeId={defaultThemeId} allowUserOverride={allowUserOverride}>
+      <AppContent />
+    </ThemeProvider>
   );
 }
 

@@ -17,7 +17,9 @@ export declare function ensureProgressDir(): Promise<void>;
  */
 export declare function readProgress(): Promise<object | null>;
 /**
- * Write progress data to the filesystem.
+ * Write progress data to the filesystem using atomic write.
+ * Writes to a temporary file first, then renames to prevent corruption
+ * from concurrent writes or process crashes.
  */
 export declare function writeProgress(data: object): Promise<void>;
 declare const _default: {

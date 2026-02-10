@@ -20,7 +20,8 @@ import {
   Scroll,
 } from 'lucide-react';
 import { useQuest } from '@/hooks/useQuest';
-import { getArtForId } from '@/art';
+import { useTheme } from '@/hooks/useTheme';
+import { getThemeArtForId } from '@/art';
 import { FeedbackButton } from '@/components/feedback/FeedbackButton';
 import type { Quest, QuestObjective, ResourceLink, VerificationResult } from '@/types/quest';
 
@@ -38,6 +39,7 @@ interface InlineQuestCardProps {
 }
 
 export default function InlineQuestCard({ quest, isAvailable, isCompleted }: InlineQuestCardProps) {
+  const { currentTheme } = useTheme();
   const [isExpanded, setIsExpanded] = useState(false);
   const [showHints, setShowHints] = useState(false);
   const [currentHint, setCurrentHint] = useState(0);
@@ -245,7 +247,7 @@ export default function InlineQuestCard({ quest, isAvailable, isCompleted }: Inl
               {/* Hero/Story Banner - Taller */}
               <div
                 className="relative rounded-lg overflow-hidden h-32 bg-cover bg-center mb-4"
-                style={{ backgroundImage: `url(${getArtForId(quest.id)})` }}
+                style={{ backgroundImage: `url(${getThemeArtForId(currentTheme, quest.id)})` }}
               >
                 <div className="absolute inset-0 bg-gradient-to-t from-stone-900/95 via-stone-900/60 to-stone-900/30" />
                 <div className="absolute inset-0 flex items-end p-4">
