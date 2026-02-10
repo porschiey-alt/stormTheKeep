@@ -5,8 +5,8 @@
  *   2. Local example-config/ (for development)
  */
 export declare function getConfigPaths(): {
-    parentPath: string;
-    examplePath: string;
+    parentPath: any;
+    examplePath: any;
 };
 /**
  * Resolve a config file path, checking parent repo first then falling back to example.

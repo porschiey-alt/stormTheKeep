@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useQuest } from '@/hooks/useQuest';
 import { getArtForId } from '@/art';
+import { FeedbackButton } from '@/components/feedback/FeedbackButton';
 import type { Quest, QuestObjective, ResourceLink, VerificationResult } from '@/types/quest';
 
 const resourceIcons = {
@@ -506,6 +507,14 @@ export default function InlineQuestCard({ quest, isAvailable, isCompleted }: Inl
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              {/* Feedback for completed quests */}
+              {isCompleted && (
+                <div className="flex items-center justify-between pt-3 border-t border-stone-700">
+                  <span className="text-xs text-parchment-400">How was this quest?</span>
+                  <FeedbackButton key={quest.id} context="quest" contextId={quest.id} contextName={quest.title} />
+                </div>
+              )}
             </div>
           </motion.div>
         )}

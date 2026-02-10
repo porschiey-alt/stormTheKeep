@@ -174,3 +174,34 @@ This document tracks architectural and design decisions for the Storm the Keep p
 - `server/services/copilotBridge.ts` - Added exception logic in `isPermissionAllowed()`
 
 **Note:** The blacksmith still cannot write arbitrary code files - only PR-related files.
+
+---
+
+## Telemetry
+
+### Frontend Telemetry SDK & Consent Model (2026-02-10)
+
+**Decision:** Use `@microsoft/applicationinsights-web` (browser SDK) for frontend telemetry, and require explicit user consent before initializing.
+
+**Rationale:**
+- The `applicationinsights` npm package is Node.js-only and crashes in the browser (uses `util.promisify`, `fs`, etc.)
+- The browser SDK (`@microsoft/applicationinsights-web`) is purpose-built for client-side telemetry
+- CDN config sync is disabled (`blkCdnCfg: true`) to prevent `ERR_NAME_NOT_RESOLVED` errors in dev/offline environments
+- Telemetry must not start until the user explicitly accepts via the privacy banner (GDPR/consent compliance)
+
+**Implementation:**
+- `src/services/telemetry.ts` uses `ApplicationInsights` from `@microsoft/applicationinsights-web`
+- `server/services/telemetry.ts` continues to use `applicationinsights` (Node.js SDK) — server-side only
+- `checkConsent()` requires `consent === 'true'` (explicit acceptance); `null` means no consent given
+- `initializeFromConfig()` includes retry logic (3 retries, 2s apart) for cases where the backend server hasn't started yet
+- Connection string is loaded from `config.json` via `/api/config` endpoint (`stkTelemetry` field)
+
+**Consent Flow:**
+1. First-time user: No telemetry (consent not given), privacy banner shows
+2. User clicks Accept: `telemetry.enable()` → initializes SDK and starts collecting
+3. Returning user with prior consent: SDK initializes automatically on page load
+
+**Affected Files:**
+- `src/services/telemetry.ts` - Browser SDK integration
+- `src/components/privacy/PrivacyBanner.tsx` - Consent UI (unchanged)
+- `server/services/telemetry.ts` - Node.js SDK (unchanged)

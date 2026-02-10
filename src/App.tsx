@@ -10,6 +10,7 @@ import PartyScreen from '@/screens/PartyScreen';
 import SettingsScreen from '@/screens/SettingsScreen';
 import LoadingScreen from '@/screens/LoadingScreen';
 import ErrorScreen from '@/screens/ErrorScreen';
+import { PrivacyBanner } from '@/components/privacy/PrivacyBanner';
 
 function App() {
   const { isLoading, error } = useConfigLoader();
@@ -29,14 +30,17 @@ function App() {
   }
 
   return (
-    <Layout>
-      <Routes>
-        <Route path="/" element={<HubScreen />} />
-        <Route path="/agent/:agentId" element={<AgentScreen />} />
-        <Route path="/party" element={<PartyScreen />} />
-        <Route path="/settings" element={<SettingsScreen />} />
-      </Routes>
-    </Layout>
+    <>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<HubScreen />} />
+          <Route path="/agent/:agentId" element={<AgentScreen />} />
+          <Route path="/party" element={<PartyScreen />} />
+          <Route path="/settings" element={<SettingsScreen />} />
+        </Routes>
+      </Layout>
+      <PrivacyBanner />
+    </>
   );
 }
 

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { createServerStorage } from '@/utils/serverStorage';
+import { telemetry } from '@/services/telemetry';
 import type { 
   Player, 
   PartyState, 
@@ -174,26 +175,54 @@ export const useGameStore = create<GameStore>()(
         },
       })),
       
-      startQuest: (questId) => set((state) => ({
-        quests: {
-          ...state.quests,
-          current: questId,
-          progress: {
-            ...state.quests.progress,
-            [questId]: {
-              questId,
-              startedAt: new Date(),
-              objectiveProgress: {},
-              attempts: (state.quests.progress[questId]?.attempts || 0) + 1,
+      startQuest: (questId) => set((state) => {
+        // Track quest started
+        telemetry.trackEvent({
+          name: 'QuestStarted',
+          properties: {
+            questId: questId,
+            userId: state.player.name || 'anonymous',
+          },
+        });
+
+        return {
+          quests: {
+            ...state.quests,
+            current: questId,
+            progress: {
+              ...state.quests.progress,
+              [questId]: {
+                questId,
+                startedAt: new Date(),
+                objectiveProgress: {},
+                attempts: (state.quests.progress[questId]?.attempts || 0) + 1,
+              },
             },
           },
-        },
-      })),
+        };
+      }),
       
       completeQuest: (questId) => set((state) => {
         const newCompleted = state.quests.completed.includes(questId)
           ? state.quests.completed
           : [...state.quests.completed, questId];
+        
+        // Track quest completion
+        const progress = state.quests.progress[questId];
+        if (progress) {
+          const duration = Date.now() - new Date(progress.startedAt).getTime();
+          telemetry.trackEvent({
+            name: 'QuestCompleted',
+            properties: {
+              questId: questId,
+              userId: state.player.name || 'anonymous',
+            },
+            measurements: {
+              totalTimeSeconds: Math.floor(duration / 1000),
+              totalAttempts: progress.attempts || 1,
+            },
+          });
+        }
         
         return {
           quests: {
@@ -211,21 +240,33 @@ export const useGameStore = create<GameStore>()(
         };
       }),
       
-      completeObjective: (questId, objectiveId) => set((state) => ({
-        quests: {
-          ...state.quests,
-          progress: {
-            ...state.quests.progress,
-            [questId]: {
-              ...state.quests.progress[questId],
-              objectiveProgress: {
-                ...state.quests.progress[questId]?.objectiveProgress,
-                [objectiveId]: true,
+      completeObjective: (questId, objectiveId) => set((state) => {
+        // Track objective completion
+        telemetry.trackEvent({
+          name: 'ObjectiveCompleted',
+          properties: {
+            questId: questId,
+            objectiveId: objectiveId,
+            userId: state.player.name || 'anonymous',
+          },
+        });
+
+        return {
+          quests: {
+            ...state.quests,
+            progress: {
+              ...state.quests.progress,
+              [questId]: {
+                ...state.quests.progress[questId],
+                objectiveProgress: {
+                  ...state.quests.progress[questId]?.objectiveProgress,
+                  [objectiveId]: true,
+                },
               },
             },
           },
-        },
-      })),
+        };
+      }),
       
       // UI actions
       setScreen: (screen) => set((state) => ({

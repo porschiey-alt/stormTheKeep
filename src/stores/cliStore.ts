@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { AgentId } from '@/types/agent';
 import type { CLIMessage, AgentDefinition, CLIState, CLIActions, PermissionRequest } from '@/types/cli';
 import { useGameStore } from './gameStore';
+import { telemetry } from '@/services/telemetry';
 
 // Generate unique message ID
 const generateId = () => `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -43,6 +44,21 @@ export const useCLIStore = create<CLIStore>()(
 
     // Actions
     setActiveAgent: (agentId: AgentId) => {
+      const previousAgent = get().activeAgent;
+      
+      // Track agent switch if there was a previous agent
+      if (previousAgent && previousAgent !== agentId) {
+        telemetry.trackEvent({
+          name: 'AgentSwitched',
+          properties: {
+            fromAgent: previousAgent,
+            toAgent: agentId,
+            userId: useGameStore.getState().player.name || 'anonymous',
+            switchMethod: 'ui',
+          },
+        });
+      }
+      
       set({ activeAgent: agentId });
       
       // Initialize session if it doesn't exist

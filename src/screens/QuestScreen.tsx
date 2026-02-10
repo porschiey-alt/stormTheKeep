@@ -20,6 +20,7 @@ import {
 import { useConfigStore } from '@/stores/configStore';
 import { useQuest } from '@/hooks/useQuest';
 import { getArtForId } from '@/art';
+import { FeedbackButton } from '@/components/feedback/FeedbackButton';
 import type { QuestObjective, ResourceLink, VerificationResult } from '@/types/quest';
 
 const resourceIcons = {
@@ -440,11 +441,27 @@ export default function QuestScreen() {
                       <CheckCircle size={14} />
                       All checks passed! Quest complete.
                     </p>
+                    <div className="mt-3">
+                      <FeedbackButton context="quest" contextId={questId!} contextName={quest.title} />
+                    </div>
                   </div>
                 )}
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* Feedback for completed quests */}
+          {completed && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.3 }}
+              className="fantasy-panel p-4 flex items-center justify-between"
+            >
+              <span className="text-sm text-parchment-400">How was this quest?</span>
+              <FeedbackButton key={questId} context="quest" contextId={questId!} contextName={quest.title} />
+            </motion.div>
+          )}
         </div>
 
         {/* Sidebar */}

@@ -1,3 +1,6 @@
+// Note: OTEL auto-instrumentation has been removed in favor of custom event tracking
+// via Application Insights SDK. Telemetry is configured in config.json under "stkTelemetry".
+
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
@@ -8,6 +11,7 @@ import { copilotBridge } from './services/copilotBridge.js';
 import { getConfigPaths, resolveConfigPath, getConfigRoot } from './utils/configPath.js';
 import { getAgentIds } from './services/agentRegistry.js';
 import { readProgress, writeProgress } from './utils/progressPath.js';
+import { backendTelemetry } from './services/telemetry.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -244,6 +248,9 @@ app.get('/api/status', async (req, res) => {
 // Start server with WebSocket support
 async function startServer() {
   const { parentPath, examplePath } = getConfigPaths();
+  
+  // Initialize telemetry with repository context
+  await backendTelemetry.initialize();
   
   // Set the working directory for copilot bridge to the repo root (parent of config dir)
   const configRoot = await getConfigRoot();

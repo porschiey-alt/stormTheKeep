@@ -1,15 +1,20 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Trash2, Volume2, VolumeX, Sparkles, AlertTriangle } from 'lucide-react';
 import { useGameStore } from '@/stores/gameStore';
 import { useConfigStore } from '@/stores/configStore';
+import { FeedbackButton } from '@/components/feedback/FeedbackButton';
 
 export default function SettingsScreen() {
   const { player, ui, toggleSound, toggleAnimations, resetProgress, openDialog, closeDialog } = useGameStore();
   const { config } = useConfigStore();
   // Reserved for future reset confirmation UI
   const [_showResetConfirm, _setShowResetConfirm] = useState(false);
+
+  useEffect(() => {
+    document.title = 'STK: Settings';
+  }, []);
 
   const handleReset = () => {
     openDialog({
@@ -189,11 +194,25 @@ export default function SettingsScreen() {
         </button>
       </motion.div>
 
-      {/* About */}
+      {/* Feedback */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.4 }}
+        className="fantasy-panel p-6"
+      >
+        <h2 className="font-medieval text-xl text-arcane-400 mb-4">Feedback</h2>
+        <p className="text-parchment-500 mb-4">
+          How has your Storm the Keep experience been so far?
+        </p>
+        <FeedbackButton context="feature" contextId="overall" contextName="Storm the Keep" />
+      </motion.div>
+
+      {/* About */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.5 }}
         className="text-center text-parchment-600 text-sm"
       >
         <p>Storm the Keep v0.1.0</p>

@@ -335,6 +335,16 @@ stormTheKeep/
 - **Frontend**: React 18, TypeScript, Tailwind CSS, Zustand, Framer Motion
 - **Backend**: Express.js, simple-git
 - **Build**: Vite
+- **Telemetry**: Azure Application Insights (optional)
+
+### Telemetry (Optional)
+
+Storm the Keep includes built-in telemetry support to track quest completion, CLI usage, and user feedback. Telemetry is completely optional and disabled by default.
+
+To enable telemetry:
+- Set up Azure Application Insights (see [Telemetry Setup Guide](./docs/TELEMETRY_SETUP.md))
+- Add the connection string to your `config.json` under `"stkTelemetry"`
+- Users can opt-out via the privacy banner shown on first launch
 
 ## 🤝 AI Integration
 

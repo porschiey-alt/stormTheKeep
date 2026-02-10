@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useParams, Navigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Star } from 'lucide-react';
@@ -7,6 +8,7 @@ import { useQuest } from '@/hooks/useQuest';
 import { EmbeddedTerminal } from '@/components/cli';
 import { QuestSidebar } from '@/components/quest';
 import { AgentPortrait } from '@/components/party';
+import { FeedbackButton } from '@/components/feedback/FeedbackButton';
 import { questArtByAgent } from '@/art';
 import type { AgentId } from '@/types/agent';
 import type { Quest } from '@/types/quest';
@@ -17,14 +19,21 @@ export default function AgentScreen() {
   const { allAgents, getAgentLevel } = useParty();
   const { getAgentProgress } = useQuest();
 
+  const typedAgentId = agentId as AgentId;
+  const agent = allAgents.find(a => a.id === typedAgentId);
+
+  useEffect(() => {
+    if (agent?.isUnlocked) {
+      document.title = `STK: ${agent.name}`;
+    }
+  }, [agent?.name, agent?.isUnlocked]);
+
   // Validate agent ID - check if it exists in the configured agents
   const validAgentIds = Object.keys(agents);
   if (!agentId || !validAgentIds.includes(agentId)) {
     return <Navigate to="/" replace />;
   }
 
-  const typedAgentId = agentId as AgentId;
-  const agent = allAgents.find(a => a.id === typedAgentId);
   // agentConfig available if needed for future customization from AGENTS.md
   void agents[typedAgentId];
 
@@ -71,9 +80,9 @@ export default function AgentScreen() {
           {/* Agent Info */}
           <div className="p-6 -mt-12 relative z-10">
             <div className="flex items-end gap-4">
-              <AgentPortrait 
-                agent={agent} 
-                size="xl" 
+              <AgentPortrait
+                agent={agent}
+                size="xl"
                 glowing={true}
               />
               <div className="flex-1 pb-2">
@@ -88,21 +97,24 @@ export default function AgentScreen() {
                 <p className="text-parchment-400 text-sm mt-2 max-w-xl">{agent.description}</p>
               </div>
               
-              {/* Progress */}
-              <div className="text-right pb-2">
+              {/* Feedback & Quest Count */}
+              <div className="flex flex-col items-end gap-2 pb-2">
                 <p className="text-sm text-parchment-400">
                   {progress.completed}/{progress.total} Quests Complete
                 </p>
-                <div className="w-32 h-2 bg-stone-700 rounded-full overflow-hidden mt-1">
-                  <motion.div
-                    className="h-full bg-gradient-to-r from-arcane-500 to-arcane-400"
-                    initial={{ width: 0 }}
-                    animate={{ width: `${progress.percentage}%` }}
-                    transition={{ duration: 0.5 }}
-                  />
-                </div>
+                <FeedbackButton key={typedAgentId} context="agent" contextId={typedAgentId} contextName={agent.name} label="Was your agent helpful today?" />
               </div>
             </div>
+          </div>
+
+          {/* Progress Bar - Bottom Border */}
+          <div className="h-3 bg-stone-700/50">
+            <motion.div
+              className="h-full bg-gradient-to-r from-arcane-500 to-arcane-400"
+              initial={{ width: 0 }}
+              animate={{ width: `${progress.percentage}%` }}
+              transition={{ duration: 0.5 }}
+            />
           </div>
         </motion.div>
 

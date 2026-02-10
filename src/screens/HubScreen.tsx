@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Lock, ChevronRight, CheckCircle } from 'lucide-react';
@@ -10,6 +11,7 @@ import { AgentPortrait } from '@/components/party';
 import type { AgentId } from '@/types/agent';
 
 export default function HubScreen() {
+  useEffect(() => { document.title = 'Storm the Keep: Party'; }, []);
   const navigate = useNavigate();
   const { party } = useGameStore();
   const { config } = useConfigStore();

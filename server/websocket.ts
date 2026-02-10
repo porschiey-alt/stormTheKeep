@@ -3,6 +3,7 @@ import { Server } from 'http';
 import { loadMergedAgentConfig, mergedDefinitionsToObject, loadRootAgentConfig } from './services/agentConfigMerger.js';
 import { initializeAgentRegistry, getAgentIds, isValidAgentId } from './services/agentRegistry.js';
 import { copilotBridge, type AgentId, type PermissionRequest } from './services/copilotBridge.js';
+import { backendTelemetry } from './services/telemetry.js';
 
 // PTY manager type for type safety
 type PTYManagerType = typeof import('./services/ptyManager.js').ptyManager;
@@ -190,6 +191,14 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
   
   wss.on('connection', (ws: WebSocket) => {
     console.log('🔗 CLI WebSocket client connected');
+    
+    // Track WebSocket connection
+    backendTelemetry.trackEvent({
+      name: 'WebSocketConnectionChanged',
+      properties: {
+        status: 'connected',
+      },
+    });
     
     let currentAgent: AgentId = 'lorekeeper';
     // Default to ACP mode (more reliable across platforms)
@@ -501,6 +510,14 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     
     ws.on('close', () => {
       console.log('🔌 CLI WebSocket client disconnected');
+      
+      // Track WebSocket disconnection
+      backendTelemetry.trackEvent({
+        name: 'WebSocketConnectionChanged',
+        properties: {
+          status: 'disconnected',
+        },
+      });
       
       // PTY mode is currently disabled - no PTY event cleanup needed
       
