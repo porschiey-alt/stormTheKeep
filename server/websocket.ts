@@ -14,7 +14,7 @@ type PTYManagerType = typeof import('./services/ptyManager.js').ptyManager;
 //       the Windows AttachConsole issues are resolved and verified upstream. Until then,
 //       node-pty remains a dependency intentionally for planned PTY support.
 const ptyManager: PTYManagerType | null = null;
-console.log('ℹ️ PTY mode currently disabled due to node-pty Windows AttachConsole issues - using ACP mode for Copilot integration');
+console.log('PTY mode currently disabled due to node-pty Windows AttachConsole issues - using ACP mode for Copilot integration');
 
 // Terminal mode - PTY provides true CLI experience, ACP is for structured AI chat
 type TerminalMode = 'pty' | 'acp';
@@ -85,7 +85,7 @@ function handleBuiltinCommand(
   switch (command) {
     case 'mode':
       if (args.length === 0) {
-        response = `📡 Current mode: **${currentMode}**\n\n` +
+        response = `Current mode: **${currentMode}**\n\n` +
           `Available modes:\n` +
           `  /mode pty  - Full Copilot CLI (supports /plugins, /mcp, etc.)\n` +
           `  /mode acp  - Structured AI chat mode\n\n` +
@@ -94,9 +94,9 @@ function handleBuiltinCommand(
         const targetMode = args[0].toLowerCase();
         if (targetMode === 'pty' || targetMode === 'acp') {
           newMode = targetMode as TerminalMode;
-          response = `🔄 Switching to ${targetMode.toUpperCase()} mode...`;
+          response = `Switching to ${targetMode.toUpperCase()} mode...`;
         } else {
-          response = `⚠️ Unknown mode: ${args[0]}\nAvailable: pty, acp`;
+          response = `Unknown mode: ${args[0]}\nAvailable: pty, acp`;
         }
       }
       break;
@@ -110,13 +110,13 @@ function handleBuiltinCommand(
       break;
       
     case 'verify':
-      response = '✅ Triggering verification...\n(Verification integration coming soon!)';
+      response = 'Triggering verification...\n(Verification integration coming soon!)';
       break;
       
     case 'switch':
       if (args.length === 0) {
         const validAgents = getAgentIds();
-        response = `⚠️ Usage: /switch <agent>\nAvailable: ${validAgents.join(', ')}`;
+        response = `Usage: /switch <agent>\nAvailable: ${validAgents.join(', ')}`;
       } else {
         const targetAgent = args[0].toLowerCase() as AgentId;
         if (isValidAgentId(targetAgent)) {
@@ -124,7 +124,7 @@ function handleBuiltinCommand(
           return {};
         } else {
           const validAgents = getAgentIds();
-          response = `⚠️ Unknown agent: ${args[0]}\nAvailable: ${validAgents.join(', ')}`;
+          response = `Unknown agent: ${args[0]}\nAvailable: ${validAgents.join(', ')}`;
         }
       }
       break;
@@ -132,9 +132,9 @@ function handleBuiltinCommand(
     case 'history':
       const history = copilotBridge.getHistory(currentAgent);
       if (history.length === 0) {
-        response = '📜 No conversation history with this agent yet.';
+        response = 'No conversation history with this agent yet.';
       } else {
-        response = '📜 **Conversation History**\n\n' +
+        response = '**Conversation History**\n\n' +
           history.map(h => `**${h.role === 'user' ? 'You' : 'Agent'}**: ${h.content}`).join('\n\n');
       }
       break;
@@ -144,7 +144,7 @@ function handleBuiltinCommand(
       return {};
       
     default:
-      response = `⚠️ Unknown command: /${command}\nStorm commands: /quest, /hint, /verify, /switch, /history, /clear, /mode`;
+      response = `Unknown command: /${command}\nStorm commands: /quest, /hint, /verify, /switch, /history, /clear, /mode`;
   }
   
   return { response, newMode };
@@ -167,7 +167,7 @@ function sendMessage(ws: WebSocket, type: string, payload: unknown): void {
  * Initialize WebSocket server
  */
 export async function initWebSocket(server: Server): Promise<WebSocketServer> {
-  console.log('🔌 Initializing WebSocket server for CLI (PTY + ACP modes)...');
+  console.log('Initializing WebSocket server for CLI (PTY + ACP modes)...');
   
   // Load merged agent definitions (root + repo)
   const { definitions: agentDefinitions, unlockOrder } = await loadMergedAgentConfig();
@@ -177,20 +177,20 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
   const rootConfig = await loadRootAgentConfig();
   initializeAgentRegistry(rootConfig);
   
-  console.log(`📜 Loaded agent unlock order: ${unlockOrder.join(', ')}`);
+  console.log(`Loaded agent unlock order: ${unlockOrder.join(', ')}`);
   
   // Check Copilot availability
   const copilotAvailable = await copilotBridge.checkCopilotAvailable();
   // PTY availability depends on both ptyManager loading successfully AND Copilot being available
   const ptyAvailable = ptyManager ? await ptyManager.checkCopilotAvailable() : false;
   
-  console.log(`📡 Copilot ACP mode: ${copilotAvailable ? '✅' : '❌'}`);
-  console.log(`🖥️ Copilot PTY mode: ${ptyAvailable ? '✅' : '❌'}${!ptyManager ? ' (node-pty unavailable)' : ''}`);
+  console.log(`Copilot ACP mode: ${copilotAvailable ? 'available' : 'unavailable'}`);
+  console.log(`Copilot PTY mode: ${ptyAvailable ? 'available' : 'unavailable'}${!ptyManager ? ' (node-pty unavailable)' : ''}`);
   
   const wss = new WebSocketServer({ server, path: '/ws/cli' });
   
   wss.on('connection', (ws: WebSocket) => {
-    console.log('🔗 CLI WebSocket client connected');
+    console.log('CLI WebSocket client connected');
     
     // Track WebSocket connection
     backendTelemetry.trackEvent({
@@ -322,7 +322,7 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
             const { agentId } = message.payload as SwitchAgentPayload;
             currentAgent = agentId;
             
-            console.log(`📦 Initializing session for ${agentId} in ${currentMode} mode`);
+            console.log(`Initializing session for ${agentId} in ${currentMode} mode`);
             
             try {
               // PTY mode is currently disabled - always use ACP mode
@@ -509,7 +509,7 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     });
     
     ws.on('close', () => {
-      console.log('🔌 CLI WebSocket client disconnected');
+      console.log('CLI WebSocket client disconnected');
       
       // Track WebSocket disconnection
       backendTelemetry.trackEvent({
@@ -537,7 +537,7 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     });
   });
   
-  console.log('✅ WebSocket server initialized at /ws/cli (PTY + ACP modes)');
+  console.log('WebSocket server initialized at /ws/cli (PTY + ACP modes)');
   return wss;
 }
 

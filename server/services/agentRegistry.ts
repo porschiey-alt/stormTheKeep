@@ -20,7 +20,7 @@ let agentConfig: RootAgentConfig | null = null;
  */
 export function initializeAgentRegistry(config: RootAgentConfig): void {
   agentConfig = config;
-  console.log(`📋 Agent registry initialized with ${Object.keys(config.agents).length} agents`);
+  console.log(`Agent registry initialized with ${Object.keys(config.agents).length} agents`);
 }
 
 /**
@@ -29,7 +29,7 @@ export function initializeAgentRegistry(config: RootAgentConfig): void {
  */
 export function getAgentIds(): string[] {
   if (!agentConfig) {
-    console.warn('⚠️  Agent registry not initialized, returning empty array');
+    console.warn('Agent registry not initialized, returning empty array');
     return [];
   }
   return agentConfig.unlockOrder;
@@ -47,7 +47,7 @@ export function isValidAgentId(agentId: string): boolean {
  */
 export function getAgentConfig(agentId: string): RootAgentConfig['agents'][string] | null {
   if (!agentConfig) {
-    console.warn('⚠️  Agent registry not initialized');
+    console.warn('Agent registry not initialized');
     return null;
   }
   return agentConfig.agents[agentId] || null;

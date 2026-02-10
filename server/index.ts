@@ -212,13 +212,13 @@ app.get('/api/status', async (req, res) => {
     
     // Actually create an ACP session for lorekeeper (the first agent) to verify it works
     // This ensures the loading screen waits until a real ACP session is established
-    console.log('🔄 Creating initial ACP session for lorekeeper...');
+    console.log('Creating initial ACP session for lorekeeper...');
     const sessionReady = await copilotBridge.initializeSession('lorekeeper');
     
     if (sessionReady) {
-      console.log('✅ Initial ACP session ready');
+      console.log('Initial ACP session ready');
     } else {
-      console.log('⚠️  Failed to create initial ACP session');
+      console.log('Failed to create initial ACP session');
     }
     
     res.json({
@@ -260,10 +260,10 @@ async function startServer() {
   await initWebSocket(server);
   
   server.listen(PORT, () => {
-    console.log(`⚔️  Storm the Keep server running on http://localhost:${PORT}`);
-    console.log(`🔌 WebSocket CLI available at ws://localhost:${PORT}/ws/cli`);
-    console.log(`📁 Looking for config in: ${parentPath}`);
-    console.log(`📁 Fallback to example: ${examplePath}`);
+    console.log(`Storm the Keep server running on http://localhost:${PORT}`);
+    console.log(`WebSocket CLI available at ws://localhost:${PORT}/ws/cli`);
+    console.log(`Looking for config in: ${parentPath}`);
+    console.log(`Fallback to example: ${examplePath}`);
   });
 }
 

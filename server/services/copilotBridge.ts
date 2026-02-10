@@ -231,7 +231,7 @@ export class CopilotBridge extends EventEmitter {
     this.copilotPath = options.copilotPath || process.env.COPILOT_CLI_PATH || 'copilot';
     this.workingDirectory = options.workingDirectory || process.cwd();
     this.permissionTimeoutMs = options.permissionTimeoutMs || DEFAULT_PERMISSION_TIMEOUT_MS;
-    console.log(`🔧 CopilotBridge instance ${this.instanceId} created`);
+    console.log(`CopilotBridge instance ${this.instanceId} created`);
   }
 
   /**
@@ -241,7 +241,7 @@ export class CopilotBridge extends EventEmitter {
    */
   setWorkingDirectory(directory: string): void {
     this.workingDirectory = directory;
-    console.log(`📁 CopilotBridge working directory set to: ${directory}`);
+    console.log(`CopilotBridge working directory set to: ${directory}`);
   }
 
   /**
@@ -301,7 +301,7 @@ export class CopilotBridge extends EventEmitter {
         }
         // Special exception: blacksmith can write files when creating a PR
         if (agentId === 'blacksmith' && description && this.isPRRelatedAction(description)) {
-          console.log(`🔧 Blacksmith file_write allowed for PR-related action: "${description}"`);
+          console.log(`Blacksmith file_write allowed for PR-related action: "${description}"`);
           return true;
         }
         return false;
@@ -353,7 +353,7 @@ export class CopilotBridge extends EventEmitter {
       return this.copilotAvailable;
     }
 
-    console.log(`🔍 Checking Copilot CLI availability (path: ${this.copilotPath})...`);
+    console.log(`Checking Copilot CLI availability (path: ${this.copilotPath})...`);
 
     return new Promise((resolve) => {
       let resolved = false;
@@ -370,9 +370,9 @@ export class CopilotBridge extends EventEmitter {
         resolved = true;
         this.copilotAvailable = available;
         if (available) {
-          console.log(`✅ GitHub Copilot CLI is available (${reason})`);
+          console.log(`GitHub Copilot CLI is available (${reason})`);
         } else {
-          console.log(`⚠️  GitHub Copilot CLI not available (${reason})`);
+          console.log(`GitHub Copilot CLI not available (${reason})`);
         }
         resolve(available);
       };
@@ -395,7 +395,7 @@ export class CopilotBridge extends EventEmitter {
       });
 
       check.on('error', (err) => {
-        console.log(`⚠️  GitHub Copilot CLI spawn error: ${err.message}`);
+        console.log(`GitHub Copilot CLI spawn error: ${err.message}`);
         resolveOnce(false, `spawn error: ${err.message}`);
       });
 
@@ -425,7 +425,7 @@ export class CopilotBridge extends EventEmitter {
         }
         
         check.kill();
-        console.log('⚠️  GitHub Copilot CLI check timed out after 10 seconds');
+        console.log('GitHub Copilot CLI check timed out after 10 seconds');
         resolveOnce(false, 'timeout after 10 seconds');
       }, 10000);
     });
@@ -436,21 +436,21 @@ export class CopilotBridge extends EventEmitter {
    * Checks environment variables and gh auth status
    */
   async checkCopilotLoggedIn(): Promise<{ loggedIn: boolean; method?: string; error?: string }> {
-    console.log('🔍 Checking Copilot CLI authentication status...');
+    console.log('Checking Copilot CLI authentication status...');
     
     // Check environment variables first (fastest)
     if (process.env.COPILOT_GITHUB_TOKEN) {
-      console.log('✅ Authenticated via COPILOT_GITHUB_TOKEN');
+      console.log('Authenticated via COPILOT_GITHUB_TOKEN');
       return { loggedIn: true, method: 'COPILOT_GITHUB_TOKEN' };
     }
     
     if (process.env.GH_TOKEN) {
-      console.log('✅ Authenticated via GH_TOKEN');
+      console.log('Authenticated via GH_TOKEN');
       return { loggedIn: true, method: 'GH_TOKEN' };
     }
     
     if (process.env.GITHUB_TOKEN) {
-      console.log('✅ Authenticated via GITHUB_TOKEN');
+      console.log('Authenticated via GITHUB_TOKEN');
       return { loggedIn: true, method: 'GITHUB_TOKEN' };
     }
     
@@ -468,9 +468,9 @@ export class CopilotBridge extends EventEmitter {
         resolved = true;
         
         if (loggedIn) {
-          console.log(`✅ Authenticated via ${method}`);
+          console.log(`Authenticated via ${method}`);
         } else {
-          console.log(`⚠️  Not authenticated: ${error || 'unknown reason'}`);
+          console.log(`Not authenticated: ${error || 'unknown reason'}`);
         }
         
         resolve({ loggedIn, method, error });
@@ -587,7 +587,7 @@ export class CopilotBridge extends EventEmitter {
   resolvePermission(permissionId: string, outcome: 'approved' | 'approved_session' | 'denied' | 'cancelled', editedInput?: string): boolean {
     const pending = this.pendingPermissions.get(permissionId);
     if (!pending) {
-      console.warn(`⚠️ No pending permission found for id: ${permissionId}`);
+      console.warn(`No pending permission found for id: ${permissionId}`);
       return false;
     }
 
@@ -632,7 +632,7 @@ export class CopilotBridge extends EventEmitter {
     pending.resolve({ outcome: acpOutcome });
     this.pendingPermissions.delete(permissionId);
 
-    console.log(`✅ Permission ${permissionId} resolved: ${outcome} -> ACP ${acpOutcome.outcome}${editedInput ? ` (edited: ${editedInput})` : ''}`);
+    console.log(`Permission ${permissionId} resolved: ${outcome} -> ACP ${acpOutcome.outcome}${editedInput ? ` (edited: ${editedInput})` : ''}`);
     
     // Emit event for logging/audit
     this.emit('permission-resolved', {
@@ -705,7 +705,7 @@ export class CopilotBridge extends EventEmitter {
         if (stderrText) {
           // Log stderr for debugging purposes
           // Tool errors here are typically non-fatal (missing files, etc.) that Copilot continues past
-          console.log(`⚠️  [${session.agentId}] stderr: ${stderrText}`);
+          console.log(`[${session.agentId}] stderr: ${stderrText}`);
           
           // Emit event for potential UI handling (optional)
           this.emit('stderr', {
@@ -727,7 +727,7 @@ export class CopilotBridge extends EventEmitter {
         const permissionRequest = this.formatPermissionDescription(params);
         permissionRequest.agentId = session.agentId;
 
-        console.log(`🔐 Permission requested for ${session.agentId}: ${permissionRequest.type}`);
+        console.log(`Permission requested for ${session.agentId}: ${permissionRequest.type}`);
         console.log(`   Title: ${params.toolCall?.title}`);
         console.log(`   Kind: ${params.toolCall?.kind}`);
         console.log(`   Description: ${permissionRequest.description}`);
@@ -738,7 +738,7 @@ export class CopilotBridge extends EventEmitter {
         // Check if agent has permission for this action
         // Pass description for context-aware exceptions (e.g., blacksmith PR creation)
         if (!this.isPermissionAllowed(session.agentId, permissionRequest.type, permissionRequest.description)) {
-          console.log(`🚫 Permission DENIED for ${session.agentId}: ${permissionRequest.type} is not allowed`);
+          console.log(`Permission DENIED for ${session.agentId}: ${permissionRequest.type} is not allowed`);
           
           // Get the character-appropriate denial message
           const denialMessage = this.getDenialMessage(session.agentId, permissionRequest.type);
@@ -766,7 +766,7 @@ export class CopilotBridge extends EventEmitter {
         return new Promise((resolve) => {
           // Set up timeout for auto-cancel
           const timeoutId = setTimeout(() => {
-            console.log(`⏰ Permission ${permissionRequest.id} timed out`);
+            console.log(`Permission ${permissionRequest.id} timed out`);
             this.pendingPermissions.delete(permissionRequest.id);
             resolve({ outcome: { outcome: 'cancelled' } });
             
@@ -804,7 +804,7 @@ export class CopilotBridge extends EventEmitter {
         // Only log non-chunk session updates to reduce noise
         // Chunk types fire very frequently and flood the logs
         if (updateType !== 'agent_message_chunk' && updateType !== 'agent_thought_chunk') {
-          console.log(`📨 SESSION_UPDATE type: ${updateType}`);
+          console.log(`SESSION_UPDATE type: ${updateType}`);
         }
 
         switch (updateType) {
@@ -812,7 +812,7 @@ export class CopilotBridge extends EventEmitter {
             const chunk = update as ACPAgentMessageChunk;
             if (chunk.content?.type === 'text') {
               const text = chunk.content.text;
-              console.log(`📝 AGENT_MESSAGE_CHUNK: "${text.slice(0, 60)}..." (buffer: ${session.messageBuffer.length} chars)`);
+              console.log(`AGENT_MESSAGE_CHUNK: "${text.slice(0, 60)}..." (buffer: ${session.messageBuffer.length} chars)`);
               
               // Buffer message chunks - they will either be:
               // 1. Flushed as an "intermediate message" when a tool starts
@@ -828,10 +828,10 @@ export class CopilotBridge extends EventEmitter {
             // Before incrementing tool count, check if we have buffered content
             // If we do, this is an "intermediate message" that's complete
             // (the agent finished a thought before starting a tool)
-            console.log(`🔍 Tool_call_start, checking buffer: ${session.messageBuffer.length} chars`);
+            console.log(`Tool_call_start, checking buffer: ${session.messageBuffer.length} chars`);
             if (session.messageBuffer.trim()) {
               // Emit the buffered content as an intermediate message
-              console.log(`📤 EMITTING INTERMEDIATE MESSAGE (tool_call_start): "${session.messageBuffer.slice(0, 60)}..."`);
+              console.log(`EMITTING INTERMEDIATE MESSAGE (tool_call_start): "${session.messageBuffer.slice(0, 60)}..."`);
               this.emit('intermediate-message', {
                 agentId: session.agentId,
                 content: session.messageBuffer,
@@ -840,7 +840,7 @@ export class CopilotBridge extends EventEmitter {
             }
             
             session.activeToolCalls++;
-            console.log(`🔧 Tool started: ${toolStart.toolName || 'unknown'} (active: ${session.activeToolCalls})`);
+            console.log(`Tool started: ${toolStart.toolName || 'unknown'} (active: ${session.activeToolCalls})`);
             // Emit tool-start event - frontend will display in spinner status
             this.emit('tool-start', {
               agentId: session.agentId,
@@ -852,7 +852,7 @@ export class CopilotBridge extends EventEmitter {
 
           case 'tool_call_output': {
             const toolOutput = update as ACPToolCallOutput;
-            console.log(`📤 Tool output received`);
+            console.log(`Tool output received`);
             
             // Don't stream tool output to terminal - it's too verbose
             // The agent will summarize results in their response
@@ -868,7 +868,7 @@ export class CopilotBridge extends EventEmitter {
           case 'tool_call_end': {
             const toolEnd = update as ACPToolCallEnd;
             session.activeToolCalls = Math.max(0, session.activeToolCalls - 1);
-            console.log(`✅ Tool ended (callId: ${toolEnd.callId}, active: ${session.activeToolCalls})`);
+            console.log(`Tool ended (callId: ${toolEnd.callId}, active: ${session.activeToolCalls})`);
             this.emit('tool-end', {
               agentId: session.agentId,
               callId: toolEnd.callId,
@@ -878,10 +878,10 @@ export class CopilotBridge extends EventEmitter {
 
           case 'tool_call_error': {
             const errorUpdate = update as any;
-            console.error(`❌ Tool error: ${errorUpdate.error}`);
+            console.error(`Tool error: ${errorUpdate.error}`);
             
             if (session.onChunkCallback) {
-              session.onChunkCallback(`\n❌ Tool error: ${errorUpdate.error}\n`);
+              session.onChunkCallback(`\nTool error: ${errorUpdate.error}\n`);
             }
             
             this.emit('tool-error', {
@@ -913,9 +913,9 @@ export class CopilotBridge extends EventEmitter {
             if (toolCall.status === 'pending') {
               // Before incrementing tool count, check if we have buffered content
               // If we do, this is an "intermediate message" that's complete
-              console.log(`🔍 Tool starting, checking buffer: ${session.messageBuffer.length} chars, hasCallback: ${!!session.onChunkCallback}`);
+              console.log(`Tool starting, checking buffer: ${session.messageBuffer.length} chars, hasCallback: ${!!session.onChunkCallback}`);
               if (session.messageBuffer.trim()) {
-                console.log(`📤 EMITTING INTERMEDIATE MESSAGE: "${session.messageBuffer.slice(0, 60)}..."`);
+                console.log(`EMITTING INTERMEDIATE MESSAGE: "${session.messageBuffer.slice(0, 60)}..."`);
                 this.emit('intermediate-message', {
                   agentId: session.agentId,
                   content: session.messageBuffer,
@@ -925,7 +925,7 @@ export class CopilotBridge extends EventEmitter {
               
               // Tool is starting - increment counter
               session.activeToolCalls++;
-              console.log(`🔧 Tool call: ${toolName} (status: ${toolCall.status}, active: ${session.activeToolCalls})`);
+              console.log(`Tool call: ${toolName} (status: ${toolCall.status}, active: ${session.activeToolCalls})`);
               // The frontend will display this in the spinner status line
               this.emit('tool-start', {
                 agentId: session.agentId,
@@ -933,7 +933,7 @@ export class CopilotBridge extends EventEmitter {
                 callId: toolCall.toolCallId,
               });
             } else {
-              console.log(`🔧 Tool call: ${toolName} (status: ${toolCall.status}, active: ${session.activeToolCalls})`);
+              console.log(`Tool call: ${toolName} (status: ${toolCall.status}, active: ${session.activeToolCalls})`);
             }
             break;
           }
@@ -941,7 +941,7 @@ export class CopilotBridge extends EventEmitter {
           case 'tool_call_update': {
             // New ACP tool_call_update - sent when a tool produces output or completes
             const toolUpdate = update as ACPToolCallUpdate;
-            console.log(`📤 Tool call update (status: ${toolUpdate.status}, callId: ${toolUpdate.toolCallId})`);
+            console.log(`Tool call update (status: ${toolUpdate.status}, callId: ${toolUpdate.toolCallId})`);
             
             // Extract output content for events (but don't display in terminal)
             let outputText = '';
@@ -960,7 +960,7 @@ export class CopilotBridge extends EventEmitter {
             if (toolUpdate.status === 'completed') {
               // Tool completed successfully - decrement counter
               session.activeToolCalls = Math.max(0, session.activeToolCalls - 1);
-              console.log(`✅ Tool completed (active: ${session.activeToolCalls})`);
+              console.log(`Tool completed (active: ${session.activeToolCalls})`);
               
               // The agent will summarize results in their response
               this.emit('tool-output', {
@@ -976,13 +976,13 @@ export class CopilotBridge extends EventEmitter {
             } else if (toolUpdate.status === 'failed') {
               // Tool failed - decrement counter
               session.activeToolCalls = Math.max(0, session.activeToolCalls - 1);
-              console.log(`❌ Tool failed (active: ${session.activeToolCalls})`);
+              console.log(`Tool failed (active: ${session.activeToolCalls})`);
               
               const errorMessage = toolUpdate.rawOutput?.message || 'Tool execution failed';
-              console.error(`❌ Tool failed: ${errorMessage}`);
+              console.error(`Tool failed: ${errorMessage}`);
               
               if (session.onChunkCallback) {
-                session.onChunkCallback(`\n❌ Tool failed: ${errorMessage}\n`);
+                session.onChunkCallback(`\nTool failed: ${errorMessage}\n`);
               }
               
               this.emit('tool-error', {
@@ -1004,7 +1004,7 @@ export class CopilotBridge extends EventEmitter {
 
           default:
             // Log unknown update types for debugging
-            console.log(`📨 Session update: ${updateType}`, JSON.stringify(update).slice(0, 200));
+            console.log(`Session update: ${updateType}`, JSON.stringify(update).slice(0, 200));
         }
       },
     };
@@ -1024,17 +1024,17 @@ export class CopilotBridge extends EventEmitter {
     session.connection = connection;
     session.sessionId = sessionResult.sessionId;
 
-    console.log(`🔗 ACP session created for agent: ${session.agentId} (with permission support)`);
+    console.log(`ACP session created for agent: ${session.agentId} (with permission support)`);
 
     copilotProcess.on('exit', (code) => {
-      console.log(`🔌 ACP process exited for agent: ${session.agentId} (code: ${code})`);
+      console.log(`ACP process exited for agent: ${session.agentId} (code: ${code})`);
       session.process = null;
       session.connection = null;
       session.sessionId = null;
     });
 
     copilotProcess.on('error', (error) => {
-      console.error(`❌ ACP process error for ${session.agentId}:`, error);
+      console.error(`ACP process error for ${session.agentId}:`, error);
       this.emit('process-error', {
         agentId: session.agentId,
         error: error.message,
@@ -1067,7 +1067,7 @@ export class CopilotBridge extends EventEmitter {
     onComplete: () => void,
     onError: (error: Error) => void
   ): Promise<void> {
-    console.log(`📤 [${this.instanceId}] sendMessage called for ${agentId}: "${message.slice(0, 50)}..."`);
+    console.log(`[${this.instanceId}] sendMessage called for ${agentId}: "${message.slice(0, 50)}..."`);
     const available = await this.checkCopilotAvailable();
     console.log(`   [${this.instanceId}] Copilot available: ${available}, cached value: ${this.copilotAvailable}`);
     if (!available) {

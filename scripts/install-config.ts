@@ -245,7 +245,7 @@ async function promptUser(question: string): Promise<string> {
 }
 
 async function gatherRepoInfo(): Promise<RepoInfo> {
-  console.log('\n🏰 Storm the Keep - Configuration Installer\n');
+  console.log('\nStorm the Keep - Configuration Installer\n');
   console.log('Let\'s set up your repository configuration.\n');
 
   const name = await promptUser('Repository name (e.g., "My Awesome Project"): ') || defaultConfig.repo.name;
@@ -254,7 +254,7 @@ async function gatherRepoInfo(): Promise<RepoInfo> {
   const techStack = techStackInput ? techStackInput.split(',').map(s => s.trim()) : defaultConfig.repo.techStack;
   const repoUrl = await promptUser('Repository URL (e.g., "https://github.com/org/repo"): ') || defaultConfig.repo.repoUrl;
   
-  console.log('\n📚 Documentation Resources');
+  console.log('\nDocumentation Resources');
   console.log('Quest resources should link to absolute URLs for your documentation.');
   console.log('This ensures links work correctly regardless of where Storm the Keep is deployed.\n');
   const docsBaseUrl = await promptUser('Documentation base URL (e.g., "https://docs.example.com/my-project", leave empty to skip): ') || '';
@@ -265,18 +265,18 @@ async function gatherRepoInfo(): Promise<RepoInfo> {
 function createDirectory(dirPath: string): void {
   if (!fs.existsSync(dirPath)) {
     fs.mkdirSync(dirPath, { recursive: true });
-    console.log(`  📁 Created: ${dirPath}`);
+    console.log(`  Created: ${dirPath}`);
   }
 }
 
 function writeJsonFile(filePath: string, data: object): void {
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
-  console.log(`  📄 Created: ${filePath}`);
+  console.log(`  Created: ${filePath}`);
 }
 
 function writeTextFile(filePath: string, content: string): void {
   fs.writeFileSync(filePath, content);
-  console.log(`  📄 Created: ${filePath}`);
+  console.log(`  Created: ${filePath}`);
 }
 
 async function main(): Promise<void> {
@@ -284,7 +284,7 @@ async function main(): Promise<void> {
 
   // Check if config already exists
   if (fs.existsSync(configPath)) {
-    const overwrite = await promptUser(`\n⚠️  ${CONFIG_DIR} already exists. Overwrite? (y/N): `);
+    const overwrite = await promptUser(`\nWARNING: ${CONFIG_DIR} already exists. Overwrite? (y/N): `);
     if (overwrite.toLowerCase() !== 'y') {
       console.log('Installation cancelled.');
       process.exit(0);
@@ -295,7 +295,7 @@ async function main(): Promise<void> {
   // Gather repository information
   const repoInfo = await gatherRepoInfo();
 
-  console.log('\n📦 Creating configuration files...\n');
+  console.log('\nCreating configuration files...\n');
 
   // Create directory structure
   createDirectory(configPath);
@@ -337,7 +337,7 @@ async function main(): Promise<void> {
     defaultBlacksmithQuest
   );
 
-  console.log('\n✅ Configuration installed successfully!\n');
+  console.log('\nConfiguration installed successfully!\n');
   console.log('Next steps:');
   console.log(`  1. Review and customize ${CONFIG_DIR}/config.json`);
   console.log(`  2. Edit ${CONFIG_DIR}/AGENTS.md to match your project context`);

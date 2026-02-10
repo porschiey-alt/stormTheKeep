@@ -94,13 +94,13 @@ export async function parseAgentsFile(filePath: string): Promise<Map<string, Age
         const agentId = normalizeAgentName(agent.name);
         if (agentId) {
           agents.set(agentId, agent);
-          console.log(`📜 Loaded agent definition: ${agent.name} (${agentId})`);
+          console.log(`Loaded agent definition: ${agent.name} (${agentId})`);
         }
       }
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      console.log(`📜 AGENTS.md not found at ${filePath}, using defaults`);
+      console.log(`AGENTS.md not found at ${filePath}, using defaults`);
     } else {
       console.error('Error parsing AGENTS.md:', error);
     }
@@ -131,11 +131,11 @@ export async function loadAgentDefinitions(): Promise<Map<string, AgentDefinitio
   // Try parent repo first
   try {
     await fs.access(parentPath);
-    console.log(`📜 Loading AGENTS.md from parent repo: ${parentPath}`);
+    console.log(`Loading AGENTS.md from parent repo: ${parentPath}`);
     return await parseAgentsFile(parentPath);
   } catch {
     // Fall back to example config
-    console.log(`📜 Falling back to example AGENTS.md: ${examplePath}`);
+    console.log(`Falling back to example AGENTS.md: ${examplePath}`);
     return await parseAgentsFile(examplePath);
   }
 }

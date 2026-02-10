@@ -57,7 +57,7 @@ export async function loadRootAgentConfig(): Promise<RootAgentConfig> {
   try {
     const content = await fs.readFile(configFilePath, 'utf-8');
     const config = JSON.parse(content) as RootAgentConfig;
-    console.log(`📜 Loaded root agent config from: ${configFilePath}`);
+    console.log(`Loaded root agent config from: ${configFilePath}`);
     return config;
   } catch (error) {
     console.error('Failed to load root agent config:', error);
@@ -73,7 +73,7 @@ export async function loadRootAgentDefinitions(): Promise<Map<string, AgentDefin
   const rootConfigPath = getRootConfigPath();
   const agentsFilePath = path.join(rootConfigPath, 'AGENTS.md');
   
-  console.log(`📜 Loading root AGENTS.md from: ${agentsFilePath}`);
+  console.log(`Loading root AGENTS.md from: ${agentsFilePath}`);
   return await parseAgentsFile(agentsFilePath);
 }
 
@@ -88,12 +88,12 @@ export async function loadRepoAgentDefinitions(): Promise<Map<string, AgentDefin
   const parentAgentsPath = path.join(parentPath, 'AGENTS.md');
   try {
     await fs.access(parentAgentsPath);
-    console.log(`📜 Loading repo AGENTS.md from: ${parentAgentsPath}`);
+    console.log(`Loading repo AGENTS.md from: ${parentAgentsPath}`);
     return await parseAgentsFile(parentAgentsPath);
   } catch {
     // Fall back to example config
     const exampleAgentsPath = path.join(examplePath, 'AGENTS.md');
-    console.log(`📜 Falling back to example AGENTS.md: ${exampleAgentsPath}`);
+    console.log(`Falling back to example AGENTS.md: ${exampleAgentsPath}`);
     return await parseAgentsFile(exampleAgentsPath);
   }
 }
@@ -122,7 +122,7 @@ function mergeAgentDefinitions(
     }
     
     if (!roleDefinition) {
-      console.warn(`⚠️  No root definition found for role: ${agentConfig.role}`);
+      console.warn(`No root definition found for role: ${agentConfig.role}`);
       continue;
     }
     
@@ -153,7 +153,7 @@ function mergeAgentDefinitions(
       rpiPhase: agentConfig.rpiPhase,
     });
     
-    console.log(`✅ Merged agent definition: ${agentId} (${agentConfig.role})`);
+    console.log(`Merged agent definition: ${agentId} (${agentConfig.role})`);
   }
   
   return merged;
@@ -167,7 +167,7 @@ export async function loadMergedAgentConfig(): Promise<{
   definitions: Map<string, MergedAgentDefinition>;
   unlockOrder: string[];
 }> {
-  console.log('\n📜 Loading two-tier agent configuration...');
+  console.log('\nLoading two-tier agent configuration...');
   
   // Load root configuration
   const rootConfig = await loadRootAgentConfig();
@@ -179,7 +179,7 @@ export async function loadMergedAgentConfig(): Promise<{
   // Merge the configurations
   const definitions = mergeAgentDefinitions(rootConfig, rootDefinitions, repoDefinitions);
   
-  console.log(`✅ Loaded ${definitions.size} merged agent definitions\n`);
+  console.log(`Loaded ${definitions.size} merged agent definitions\n`);
   
   return {
     definitions,

@@ -107,7 +107,7 @@ export function useCLI(): UseCLIReturn {
             : 'ACP mode (structured chat). Use /mode to switch modes.';
           addMessage(agent, {
             type: 'system',
-            content: `🔗 Connected to Storm the Keep CLI - ${modeInfo}`,
+            content: `Connected to Storm the Keep CLI - ${modeInfo}`,
             agentId: agent,
           });
         }
@@ -122,7 +122,7 @@ export function useCLI(): UseCLIReturn {
         if (agent) {
           addMessage(agent, {
             type: 'system',
-            content: `🔄 Switched to ${payload.mode.toUpperCase()} mode`,
+            content: `Switched to ${payload.mode.toUpperCase()} mode`,
             agentId: agent,
           });
         }
@@ -138,7 +138,7 @@ export function useCLI(): UseCLIReturn {
 
       case 'pty-ready': {
         const payload = message.payload as { agentId: AgentId };
-        console.log(`✅ PTY ready for ${payload.agentId}`);
+        console.log(`PTY ready for ${payload.agentId}`);
         sharedSessionsInitialized.add(payload.agentId);
         break;
       }
@@ -146,7 +146,7 @@ export function useCLI(): UseCLIReturn {
       case 'pty-permission-prompt': {
         // Copilot CLI is showing a permission prompt
         const payload = message.payload as { agentId: AgentId; prompt: string };
-        console.log(`🔐 PTY permission prompt: ${payload.prompt}`);
+        console.log(`PTY permission prompt: ${payload.prompt}`);
         // Create a permission request for the UI - add to queue
         useCLIStore.getState().addPendingPermission({
           id: `pty-${Date.now()}`,
@@ -161,7 +161,7 @@ export function useCLI(): UseCLIReturn {
 
       case 'pty-exit': {
         const payload = message.payload as { agentId: AgentId; exitCode: number };
-        console.log(`🔌 PTY exited for ${payload.agentId} (code: ${payload.exitCode})`);
+        console.log(`PTY exited for ${payload.agentId} (code: ${payload.exitCode})`);
         sharedSessionsInitialized.delete(payload.agentId);
         break;
       }
@@ -208,7 +208,7 @@ export function useCLI(): UseCLIReturn {
       case 'session-ready': {
         const payload = message.payload as { agentId: AgentId; mode?: TerminalMode };
         sharedSessionsInitialized.add(payload.agentId);
-        console.log(`✅ Session ready for ${payload.agentId} (${payload.mode || 'unknown'} mode)`);
+        console.log(`Session ready for ${payload.agentId} (${payload.mode || 'unknown'} mode)`);
         addMessage(payload.agentId, {
           type: 'system',
           content: payload.mode === 'pty' 
@@ -222,10 +222,10 @@ export function useCLI(): UseCLIReturn {
       case 'session-error': {
         const payload = message.payload as { agentId: AgentId; error: string };
         sharedSessionsInitialized.delete(payload.agentId);
-        console.error(`❌ Session error for ${payload.agentId}: ${payload.error}`);
+        console.error(`Session error for ${payload.agentId}: ${payload.error}`);
         addMessage(payload.agentId, {
           type: 'error',
-          content: `⚠️ Session failed: ${payload.error}`,
+          content: `Session failed: ${payload.error}`,
           agentId: payload.agentId,
         });
         break;
@@ -233,19 +233,19 @@ export function useCLI(): UseCLIReturn {
 
       case 'permission-request': {
         const payload = message.payload as PermissionRequest;
-        console.log(`🔐 Permission request received: ${payload.type}`, payload);
+        console.log(`Permission request received: ${payload.type}`, payload);
         
         // Add permission to the queue (supports multiple concurrent requests)
         const queueLength = useCLIStore.getState().pendingPermissions.length;
-        console.log(`🔐 Adding permission to queue (queue length before: ${queueLength})`);
+        console.log(`Adding permission to queue (queue length before: ${queueLength})`);
         useCLIStore.getState().addPendingPermission(payload);
-        console.log(`🔐 Queue length after: ${useCLIStore.getState().pendingPermissions.length}`);
+        console.log(`Queue length after: ${useCLIStore.getState().pendingPermissions.length}`);
         
         const agent = useCLIStore.getState().activeAgent;
         if (agent) {
           addMessage(agent, {
             type: 'system',
-            content: `⚔️ Permission requested: ${payload.description}${payload.command ? `\n$ ${payload.command}` : ''}`,
+            content: `Permission requested: ${payload.description}${payload.command ? `\n$ ${payload.command}` : ''}`,
             agentId: agent,
           });
         }
@@ -254,14 +254,14 @@ export function useCLI(): UseCLIReturn {
 
       case 'permission-timeout': {
         const payload = message.payload as { id: string; agentId: AgentId };
-        console.log(`⏰ Permission timeout: ${payload.id}`);
+        console.log(`Permission timeout: ${payload.id}`);
         
         // Remove the timed-out permission from the queue
         useCLIStore.getState().removePendingPermission(payload.id);
         
         addMessage(payload.agentId, {
           type: 'system',
-          content: '⏰ Permission request timed out',
+          content: 'Permission request timed out',
           agentId: payload.agentId,
         });
         break;
@@ -337,7 +337,7 @@ export function useCLI(): UseCLIReturn {
         if (agent) {
           addMessage(agent, {
             type: 'error',
-            content: `❌ Error: ${payload.message}`,
+            content: `Error: ${payload.message}`,
             agentId: agent,
           });
         }
@@ -352,7 +352,7 @@ export function useCLI(): UseCLIReturn {
         const payload = message.payload as { agentId: AgentId };
         addMessage(payload.agentId, {
           type: 'system',
-          content: '⚠️ Processing cancelled',
+          content: 'Processing cancelled',
           agentId: payload.agentId,
         });
         setProcessing(false);
@@ -382,13 +382,13 @@ export function useCLI(): UseCLIReturn {
 
     sharedConnecting = true;
     const url = getWebSocketUrl();
-    console.log(`🔌 Connecting to WebSocket at ${url}...`);
+    console.log(`Connecting to WebSocket at ${url}...`);
     
     const ws = new WebSocket(url);
     sharedWs = ws;
 
     ws.onopen = () => {
-      console.log('✅ WebSocket connected');
+      console.log('WebSocket connected');
       sharedConnecting = false;
       setConnected(true);
       sharedReconnectDelay = INITIAL_RECONNECT_DELAY;
@@ -412,7 +412,7 @@ export function useCLI(): UseCLIReturn {
     };
 
     ws.onclose = (event) => {
-      console.log(`🔌 WebSocket closed (code: ${event.code})`);
+      console.log(`WebSocket closed (code: ${event.code})`);
       sharedConnecting = false;
       sharedWs = null;
       setConnected(false);
@@ -445,16 +445,16 @@ export function useCLI(): UseCLIReturn {
     if (!agent) return;
     
     if (sharedSessionsInitialized.has(agent)) {
-      console.log(`✓ Session already initialized for ${agent}`);
+      console.log(`Session already initialized for ${agent}`);
       return;
     }
 
     if (!sharedWs || sharedWs.readyState !== WebSocket.OPEN) {
-      console.log(`⏳ WebSocket not ready, deferring session init for ${agent}`);
+      console.log(`WebSocket not ready, deferring session init for ${agent}`);
       return;
     }
 
-    console.log(`🚀 Initializing session for ${agent}...`);
+    console.log(`Initializing session for ${agent}...`);
     sharedSessionsInitialized.add(agent);
     
     sharedWs.send(JSON.stringify({
@@ -561,31 +561,31 @@ export function useCLI(): UseCLIReturn {
 
     const agent = useCLIStore.getState().activeAgent;
     if (agent) {
-      let emoji: string;
+      let symbol: string;
       let message: string;
       
       switch (outcome) {
         case 'approved':
-          emoji = '⚡';
+          symbol = '⚡';
           message = 'Permission granted (once)';
           break;
         case 'approved_session':
-          emoji = '🔓';
+          symbol = '🔓';
           message = 'Permission granted (for session)';
           break;
         case 'denied':
-          emoji = '🛡️';
+          symbol = '🛡️';
           message = 'Permission denied';
           break;
         case 'cancelled':
-          emoji = '❌';
+          symbol = 'X';
           message = editedInput ? `Alternative input: ${editedInput}` : 'Permission cancelled';
           break;
       }
       
       addMessage(agent, {
         type: 'system',
-        content: `${emoji} ${message}`,
+        content: `${symbol} ${message}`,
         agentId: agent,
       });
     }

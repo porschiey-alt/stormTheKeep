@@ -74,7 +74,7 @@ export class PTYManager extends EventEmitter {
           clearTimeout(timeout);
           testPty.kill();
           this.copilotAvailable = true;
-          console.log('✅ Copilot CLI available for PTY mode');
+          console.log('Copilot CLI available for PTY mode');
           resolve(true);
         }
       });
@@ -110,7 +110,7 @@ export class PTYManager extends EventEmitter {
    * Create a new PTY session running Copilot CLI
    */
   private async createSession(agentId: AgentId): Promise<PTYSession> {
-    console.log(`🖥️ Creating PTY session for agent: ${agentId}`);
+    console.log(`Creating PTY session for agent: ${agentId}`);
     
     // Spawn copilot directly in interactive mode
     const ptyProcess = pty.spawn(this.copilotPath, [], {
@@ -159,12 +159,12 @@ export class PTYManager extends EventEmitter {
     });
 
     ptyProcess.onExit(({ exitCode, signal }: { exitCode: number; signal?: number }) => {
-      console.log(`🔌 PTY session exited for ${agentId} (code: ${exitCode}, signal: ${signal})`);
+      console.log(`PTY session exited for ${agentId} (code: ${exitCode}, signal: ${signal})`);
       this.sessions.delete(agentId);
       this.emit('exit', { agentId, exitCode, signal });
     });
 
-    console.log(`✅ PTY session created for ${agentId}`);
+    console.log(`PTY session created for ${agentId}`);
     
     return session;
   }
@@ -266,7 +266,7 @@ export class PTYManager extends EventEmitter {
    */
   cleanup(): void {
     for (const [agentId, session] of this.sessions) {
-      console.log(`🧹 Cleaning up PTY session for ${agentId}`);
+      console.log(`Cleaning up PTY session for ${agentId}`);
       session.pty.kill();
     }
     this.sessions.clear();
