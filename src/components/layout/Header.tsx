@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Settings, Volume2, VolumeX, Home } from 'lucide-react';
+import { Settings, Home } from 'lucide-react';
 import { useGameStore } from '@/stores/gameStore';
 import { useParty } from '@/hooks/useParty';
 import AgentPortrait from '@/components/party/AgentPortrait';
@@ -12,7 +12,7 @@ interface HeaderProps {
 export default function Header({ repoName }: HeaderProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { player, ui, toggleSound, clearAgentNotification } = useGameStore();
+  const { player, ui, clearAgentNotification } = useGameStore();
   const { allAgents } = useParty();
 
   // Calculate XP progress to next level
@@ -119,13 +119,6 @@ export default function Header({ repoName }: HeaderProps) {
 
           {/* Controls */}
           <div className="flex items-center gap-2">
-            <button
-              onClick={toggleSound}
-              className="p-2 text-parchment-400 hover:text-arcane-400 transition-colors"
-              title={ui.soundEnabled ? 'Mute sounds' : 'Enable sounds'}
-            >
-              {ui.soundEnabled ? <Volume2 size={20} /> : <VolumeX size={20} />}
-            </button>
             <Link
               to="/settings"
               className="p-2 text-parchment-400 hover:text-arcane-400 transition-colors"

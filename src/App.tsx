@@ -1,5 +1,6 @@
 
 import { Routes, Route } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { useGameStore } from '@/stores/gameStore';
 import { useConfigLoader } from '@/hooks/useConfigLoader';
 import Layout from '@/components/layout/Layout';
@@ -15,6 +16,7 @@ import { PrivacyBanner } from '@/components/privacy/PrivacyBanner';
 function App() {
   const { isLoading, error } = useConfigLoader();
   const playerName = useGameStore((state) => state.player.name);
+  const animationsEnabled = useGameStore((state) => state.ui.animationsEnabled);
 
   if (isLoading) {
     return <LoadingScreen />;
@@ -26,11 +28,21 @@ function App() {
 
   // If no player name, show intro
   if (!playerName) {
-    return <IntroScreen />;
+    return (
+      <MotionConfig
+        reducedMotion={animationsEnabled ? 'never' : 'always'}
+        transition={animationsEnabled ? undefined : { duration: 0 }}
+      >
+        <IntroScreen />
+      </MotionConfig>
+    );
   }
 
   return (
-    <>
+    <MotionConfig
+      reducedMotion={animationsEnabled ? 'never' : 'always'}
+      transition={animationsEnabled ? undefined : { duration: 0 }}
+    >
       <Layout>
         <Routes>
           <Route path="/" element={<HubScreen />} />
@@ -40,7 +52,7 @@ function App() {
         </Routes>
       </Layout>
       <PrivacyBanner />
-    </>
+    </MotionConfig>
   );
 }
 

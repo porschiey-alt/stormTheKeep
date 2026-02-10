@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useParty } from '@/hooks/useParty';
 import { AgentCard } from '@/components/party';
@@ -14,7 +15,12 @@ const agentPortraits: Record<AgentId, string> = {
 };
 
 export default function PartyScreen() {
-  const { allAgents, selectAgent } = useParty();
+  const navigate = useNavigate();
+  const { allAgents } = useParty();
+
+  const handleAgentClick = (agentId: AgentId) => {
+    navigate(`/agent/${agentId}`);
+  };
 
   return (
     <div className="space-y-8">
@@ -53,7 +59,7 @@ export default function PartyScreen() {
                     ${agent.isActive ? 'scale-110' : 'scale-100'}
                     ${!agent.isUnlocked ? 'opacity-40 grayscale' : ''}
                   `}
-                  onClick={() => agent.isUnlocked && selectAgent(agent.id)}
+                  onClick={() => agent.isUnlocked && handleAgentClick(agent.id)}
                 >
                   <div 
                     className={`
@@ -98,7 +104,7 @@ export default function PartyScreen() {
           >
             <AgentCard
               agent={agent}
-              onClick={() => agent.isUnlocked && selectAgent(agent.id)}
+              onClick={() => agent.isUnlocked && handleAgentClick(agent.id)}
             />
           </motion.div>
         ))}

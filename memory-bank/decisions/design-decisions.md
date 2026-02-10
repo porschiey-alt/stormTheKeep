@@ -205,3 +205,33 @@ This document tracks architectural and design decisions for the Storm the Keep p
 - `src/services/telemetry.ts` - Browser SDK integration
 - `src/components/privacy/PrivacyBanner.tsx` - Consent UI (unchanged)
 - `server/services/telemetry.ts` - Node.js SDK (unchanged)
+
+---
+
+## Settings & Preferences
+
+### Settings Screen Layout & Animation Toggle (2026-02-10)
+
+**Decision:** Restructure the Settings screen panel order, remove the sounds toggle, combine Player and Repository info, and make the animations toggle actually functional.
+
+**Rationale:**
+- The sounds toggle was non-functional (no sounds are implemented) and misleading
+- Player Info and Repository Info are closely related contextual information and work better combined
+- Feedback should be the first thing users see to encourage engagement
+- The animations toggle existed in state but was never wired to framer-motion
+
+**Settings Panel Order:**
+1. Feedback — encourage user input
+2. Preferences — animations toggle (sounds removed)
+3. Player & Repository Info — combined into one panel
+4. Danger Zone — destructive actions last
+
+**Animation Toggle Implementation:**
+- Uses framer-motion's `MotionConfig` component at the `App.tsx` level
+- When animations are disabled: `transition={{ duration: 0 }}` makes all motion instant
+- When animations are enabled: `transition={undefined}` lets components use their own defaults
+- Wraps both the main layout and the intro screen
+
+**Affected Files:**
+- `src/App.tsx` - Added `MotionConfig` wrapper
+- `src/screens/SettingsScreen.tsx` - Restructured panels, removed sounds toggle
