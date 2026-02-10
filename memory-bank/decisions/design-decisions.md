@@ -147,7 +147,7 @@ This document tracks architectural and design decisions for the Storm the Keep p
 - `src/components/cli/EmbeddedTerminal.tsx` - Conditionally renders ChatTerminal for ACP mode
 - `src/components/cli/index.ts` - Exports new components
 
-**Plan Document:** `plans/chat-ui-transformation.md`
+**Plan Document:** `research/chat-ui-transformation.md`
 
 ---
 
