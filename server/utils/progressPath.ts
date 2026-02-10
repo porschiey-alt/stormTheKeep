@@ -45,17 +45,30 @@ export async function readProgress(): Promise<object | null> {
       // File doesn't exist yet
       return null;
     }
+    if (error instanceof SyntaxError) {
+      // JSON is corrupted (e.g., from a partial/concurrent write)
+      console.error('Progress file is corrupted, treating as empty:', error.message);
+      return null;
+    }
     throw error;
   }
 }
 
 /**
- * Write progress data to the filesystem.
+ * Write progress data to the filesystem using atomic write.
+ * Writes to a temporary file first, then renames to prevent corruption
+ * from concurrent writes or process crashes.
  */
 export async function writeProgress(data: object): Promise<void> {
   await ensureProgressDir();
   const progressPath = await getProgressFilePath();
-  await fs.writeFile(progressPath, JSON.stringify(data, null, 2), 'utf-8');
+  const tempPath = progressPath + '.tmp';
+  
+  // Write to temp file first
+  await fs.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf-8');
+  
+  // Atomically rename temp file to the real file
+  await fs.rename(tempPath, progressPath);
 }
 
 export default {

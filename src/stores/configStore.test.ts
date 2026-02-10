@@ -15,7 +15,7 @@ const resetStore = () => {
     quests: [],
     agents: DEFAULT_AGENTS,
     isLoaded: false,
-    isLoading: false,
+    isLoading: true,
     error: null,
   });
 };
@@ -61,9 +61,9 @@ describe('configStore', () => {
       expect(isLoaded).toBe(false);
     });
 
-    it('should start with isLoading false', () => {
+    it('should start with isLoading true', () => {
       const { isLoading } = useConfigStore.getState();
-      expect(isLoading).toBe(false);
+      expect(isLoading).toBe(true);
     });
 
     it('should start with null error', () => {

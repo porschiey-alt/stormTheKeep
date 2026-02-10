@@ -72,7 +72,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
   quests: [],
   agents: DEFAULT_AGENTS,
   isLoaded: false,
-  isLoading: false,
+  isLoading: true,
   error: null,
   loadingStage: 'connecting' as LoadingStage,
   copilotStatus: {

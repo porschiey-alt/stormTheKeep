@@ -147,6 +147,44 @@ app.post('/api/progress', async (req, res) => {
       return;
     }
     
+    // Server-side safeguard: prevent client-side race conditions from overwriting
+    // saved progress with empty/initial state. This handles cases where:
+    // - Vite client starts before Express server, fails to load progress, then saves defaults
+    // - HMR reload creates a new Zustand store that persists defaults before hydrating
+    // - Multiple concurrent clients or browser tabs send conflicting state
+    const existingProgress = await readProgress() as any;
+    const incomingState = (progressData as any)?.state;
+    
+    if (existingProgress?.state) {
+      const existingState = existingProgress.state;
+      const existingHasProgress = (
+        existingState.player?.name ||
+        existingState.player?.totalXP > 0 ||
+        (existingState.quests?.completed?.length > 0)
+      );
+      const incomingHasProgress = (
+        incomingState?.player?.name ||
+        incomingState?.player?.totalXP > 0 ||
+        (incomingState?.quests?.completed?.length > 0)
+      );
+      
+      // If existing progress has meaningful data but incoming does not,
+      // reject the write to prevent data loss.
+      if (existingHasProgress && !incomingHasProgress) {
+        console.warn(
+          '[progress] Blocked save that would overwrite progress:',
+          `existing player="${existingState.player?.name}", completed=${existingState.quests?.completed?.length}`,
+          `→ incoming player="${incomingState?.player?.name}", completed=${incomingState?.quests?.completed?.length}`
+        );
+        res.json({
+          success: true,
+          message: 'Progress save skipped (would overwrite existing progress with empty state)',
+          skipped: true,
+        });
+        return;
+      }
+    }
+    
     await writeProgress(progressData);
     
     res.json({

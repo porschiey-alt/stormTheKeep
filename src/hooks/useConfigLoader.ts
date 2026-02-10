@@ -74,7 +74,7 @@ export function useConfigLoader() {
     setAgents,
   } = useConfigStore();
   
-  const { unlockAgent, party, hasCheckedCopilotLogin, markCopilotLoginChecked } = useGameStore();
+  const { unlockAgent, markCopilotLoginChecked } = useGameStore();
   
   // Track if we've started loading to prevent duplicate calls
   const loadingStarted = useRef(false);
@@ -84,6 +84,15 @@ export function useConfigLoader() {
     loadingStarted.current = true;
 
     async function loadConfig() {
+      // Wait for Zustand persist middleware to finish hydrating from server storage.
+      // This prevents reading stale initial state (e.g., empty party) and avoids
+      // overwriting saved progress with default values during config initialization.
+      if (!useGameStore.persist.hasHydrated()) {
+        await new Promise<void>((resolve) => {
+          useGameStore.persist.onFinishHydration(() => resolve());
+        });
+      }
+
       setLoading(true);
       setError(null);
       setLoadingStage('connecting');
@@ -125,7 +134,9 @@ export function useConfigLoader() {
         setLoadingStage('copilot');
         try {
           // Check if we should verify login (first time only)
-          const shouldCheckLogin = !hasCheckedCopilotLogin;
+          // Read current state directly from the store (not from stale closure)
+          // since hydration may have restored the login check flag after initial render.
+          const shouldCheckLogin = !useGameStore.getState().hasCheckedCopilotLogin;
           const statusUrl = shouldCheckLogin ? `${STATUS_PATH}?checkLogin=true` : STATUS_PATH;
           
           // Use longer timeout for Copilot check since it includes session creation
@@ -211,7 +222,10 @@ export function useConfigLoader() {
         }
 
         // Unlock first agent if not already unlocked
-        if (party.unlockedAgents.length === 0) {
+        // Read current state directly from the store (not from stale closure)
+        // since hydration may have restored saved progress after the initial render.
+        const currentParty = useGameStore.getState().party;
+        if (currentParty.unlockedAgents.length === 0) {
           unlockAgent('lorekeeper');
         }
 
