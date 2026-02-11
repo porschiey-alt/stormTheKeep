@@ -10,9 +10,11 @@
       "id": "obj-readme",
       "description": "Read the repository's README.md file",
       "verification": {
-        "type": "manual",
+        "type": "chat",
         "config": {
-          "confirmationText": "I have read and understood the README"
+          "topicPattern": "readme|read me|README",
+          "matchAgentResponse": true,
+          "caseInsensitive": true
         }
       }
     },
@@ -20,9 +22,11 @@
       "id": "obj-structure",
       "description": "Explore the folder structure of the project",
       "verification": {
-        "type": "manual",
+        "type": "chat",
         "config": {
-          "confirmationText": "I have explored the folder structure"
+          "topicPattern": "folder|structure|directory|project layout|file tree|architecture",
+          "matchAgentResponse": true,
+          "caseInsensitive": true
         }
       }
     }

@@ -1,5 +1,6 @@
 import { EventEmitter } from 'events';
 import type { MergedAgentDefinition } from './agentConfigMerger.js';
+import type { QuestContext } from '../utils/questContext.js';
 export type AgentId = 'lorekeeper' | 'blacksmith' | 'boredguy' | 'protege' | 'wizard';
 /**
  * Agent permissions for the Copilot bridge
@@ -129,7 +130,17 @@ export declare class CopilotBridge extends EventEmitter {
      * Send a message to an agent via ACP
      * Returns a stream of response chunks
      */
-    sendMessage(agentId: AgentId, message: string, onChunk: (chunk: string) => void, onComplete: () => void, onError: (error: Error) => void): Promise<void>;
+    sendMessage(agentId: AgentId, message: string, onChunk: (chunk: string) => void, onComplete: () => void, onError: (error: Error) => void, questContext?: QuestContext | null): Promise<void>;
+    /**
+     * Send a verification prompt to the LLM without it appearing in the agent's
+     * conversation history or chat log.  Uses the same ACP session but does NOT
+     * stream output to the frontend — the response is collected internally and
+     * returned as a string.
+     *
+     * This is used for quest-objective verification: after the agent finishes
+     * responding, we silently ask the LLM whether any chat objectives were met.
+     */
+    sendVerificationPrompt(agentId: AgentId, verificationPrompt: string): Promise<string>;
     /**
      * Build prompt with conversation context
      */

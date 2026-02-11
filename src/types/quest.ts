@@ -30,7 +30,7 @@ export interface ResourceLink {
 }
 
 // Verification configuration types
-export type VerificationType = 'manual' | 'file' | 'command' | 'git' | 'env' | 'composite';
+export type VerificationType = 'manual' | 'file' | 'command' | 'git' | 'env' | 'composite' | 'chat';
 
 export interface VerificationConfig {
   type: VerificationType;
@@ -43,7 +43,8 @@ export type VerificationConfigUnion =
   | CommandVerifyConfig
   | GitVerifyConfig
   | EnvVerifyConfig
-  | CompositeVerifyConfig;
+  | CompositeVerifyConfig
+  | ChatVerifyConfig;
 
 export interface ManualVerifyConfig {
   confirmationText: string;
@@ -84,6 +85,15 @@ export interface CompositeVerifyConfig {
   checks: VerificationConfig[];
 }
 
+export interface ChatVerifyConfig {
+  /** Regex pattern to match against the user's message */
+  topicPattern: string;
+  /** If true, also match against the agent's response (default: false) */
+  matchAgentResponse?: boolean;
+  /** Case-insensitive matching (default: true) */
+  caseInsensitive?: boolean;
+}
+
 // Verification result types
 export interface VerificationResult {
   success: boolean;
@@ -106,4 +116,17 @@ export interface QuestState {
   completed: string[];
   current: string | null;
   progress: Record<string, QuestProgress>;
+}
+
+// Quest context for injecting into agent prompts
+export interface QuestContext {
+  questId: string;
+  title: string;
+  description: string;
+  objectives: Array<{
+    id: string;
+    description: string;
+    completed: boolean;
+  }>;
+  hints?: string[];
 }

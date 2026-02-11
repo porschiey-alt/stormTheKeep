@@ -275,3 +275,63 @@ This document tracks architectural and design decisions for the Storm the Keep p
 **Affected Files:**
 - `src/App.tsx` - Added `MotionConfig` wrapper
 - `src/screens/SettingsScreen.tsx` - Restructured panels, removed sounds toggle
+
+---
+
+## Quest System
+
+### Chat Verification Type (2026-02-11)
+
+**Decision:** Add a `chat` verification type that auto-completes quest objectives when the player discusses a specific topic with an agent during conversation. Uses **LLM-based analysis** (not regex) to evaluate whether objectives were met.
+
+**Rationale:**
+- Some learning objectives are best verified through conversation rather than file/command checks
+- Encourages players to engage with agents on specific topics as part of the quest flow
+- Provides a lightweight, non-intrusive way to track conversational milestones
+- Complements existing verification types (`manual`, `file`, `command`, `git`, `env`, `composite`)
+
+**How It Works:**
+- Each objective can specify `type: 'chat'` with a `ChatVerifyConfig` in the quest JSON
+- The config includes a `topicPattern` for reference (used as hint text, not as regex)
+- After the agent finishes responding, a **separate LLM prompt** asks the model to evaluate whether any pending chat objectives were completed
+- This verification prompt does **NOT** appear in the chat log — it's an internal check
+- The LLM is instructed to reject attempts where the player asked the agent to "complete the quest for them"
+- A status indicator ("Checking for quest completion...") appears near the connection badge in the chat UI
+- User input is **not blocked** during verification — messages are queued on the server and processed after verification completes
+
+**Smart Skip Logic:**
+- If the quest has **no chat-type objectives**, verification is skipped entirely
+- If **all chat objectives** are already completed, verification is skipped
+- Only pending (incomplete) chat objectives are sent for evaluation
+
+**Configuration Example:**
+```json
+{
+  "type": "chat",
+  "config": {
+    "topicPattern": "git\\s+branch|branching\\s+strategy",
+    "matchAgentResponse": false,
+    "caseInsensitive": true
+  }
+}
+```
+
+**Affected Files:**
+- `src/types/quest.ts` — Added `'chat'` to `VerificationType`, added `ChatVerifyConfig` interface, added to `VerificationConfigUnion`
+- `server/types/quest.ts` — Added `'chat'` to `VerificationType`
+- `server/utils/chatVerifier.ts` — LLM-based chat verification logic (prompt builder + response parser)
+- `server/services/copilotBridge.ts` — Added `sendVerificationPrompt()` method for silent LLM calls
+- `server/routes/verify.ts` — Integrated chat verification into verify route
+- `server/utils/questContext.ts` — Quest context utilities for chat verification
+- `server/websocket.ts` — Triggers LLM verification after responses, handles message queuing
+- `src/stores/cliStore.ts` — Added `isVerifyingQuest` state
+- `src/hooks/useCLI.ts` — Handles `quest-verification-start/end` and `input-queued` WebSocket events
+- `src/components/cli/ChatTerminal.tsx` — Shows verification status indicator
+- `src/components/cli/CLI.tsx` — Passes `isVerifyingQuest` prop
+- `src/components/cli/EmbeddedTerminal.tsx` — Passes `isVerifyingQuest` prop
+
+**Quest Files Updated to Use Chat Verification:**
+- `example-config/quests/lorekeeper/01-welcome.json` — `obj-readme` and `obj-structure` changed from `manual` to `chat` type with `matchAgentResponse: true`
+- `example-config/quests/lorekeeper/02-research.json` — `obj-ask-question` changed from `manual` to `chat` type (user must ask an explanatory question)
+- `example-config/quests/lorekeeper/03-rpi-mastery.json` — `obj-plan` and `obj-reflect` changed from `manual` to `chat` type (user must discuss planning and R.P.I. process)
+- `example-config/quests/blacksmith/01-setup.json` — Added new `obj-meet-blacksmith` objective with `chat` type (user introduces themselves to the Blacksmith)

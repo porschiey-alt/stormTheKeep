@@ -3,6 +3,12 @@ import { Server } from 'http';
 import { loadMergedAgentConfig, mergedDefinitionsToObject, loadRootAgentConfig } from './services/agentConfigMerger.js';
 import { initializeAgentRegistry, getAgentIds, isValidAgentId } from './services/agentRegistry.js';
 import { copilotBridge, type AgentId, type PermissionRequest } from './services/copilotBridge.js';
+import { fetchQuestContext, fetchCurrentQuest } from './utils/questContext.js';
+import {
+  getPendingChatObjectives,
+  buildVerificationPrompt,
+  parseVerificationResponse,
+} from './utils/chatVerifier.js';
 import { backendTelemetry } from './services/telemetry.js';
 
 // PTY manager type for type safety
@@ -203,6 +209,10 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
     let currentAgent: AgentId = 'lorekeeper';
     // Default to ACP mode (more reliable across platforms)
     let currentMode: TerminalMode = 'acp';
+    // Whether LLM-based quest verification is currently running
+    let isVerifyingQuest = false;
+    // Queue for messages that arrive while verification is running
+    let pendingInputQueue: Array<{ agentId: AgentId; content: string }> = [];
     
     // PTY event listeners (disabled - PTY mode currently unavailable)
     // When PTY mode is re-enabled, uncomment these handlers:
@@ -350,6 +360,14 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
             const { agentId, content } = message.payload as InputPayload;
             currentAgent = agentId;
             
+            // If LLM verification is in progress, queue this message for later
+            if (isVerifyingQuest) {
+              console.log(`[Queue] Queuing message during verification: "${content.slice(0, 40)}..."`);
+              pendingInputQueue.push({ agentId, content });
+              sendMessage(ws, 'input-queued', { agentId, position: pendingInputQueue.length });
+              break;
+            }
+            
             // Parse for Storm-specific commands
             const parsed = parseCommand(content);
             
@@ -379,10 +397,17 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
             } else {
               // PTY mode is currently disabled - always use ACP mode
               // ACP mode - send through copilotBridge
+              
+              // Fetch quest context for this agent
+              const questContext = await fetchQuestContext(agentId);
+              const currentQuest = await fetchCurrentQuest(agentId);
+              let fullResponse = '';
+
               await copilotBridge.sendMessage(
                 agentId,
                 parsed.content!,
                 (chunk: string) => {
+                  fullResponse += chunk;
                   sendMessage(ws, 'output', {
                     agentId,
                     content: chunk,
@@ -401,8 +426,72 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
                     message: error.message,
                     agentId,
                   });
-                }
+                },
+                questContext
               );
+
+              // Post-response LLM-based chat verification
+              // Only runs if there are incomplete chat-type objectives
+              if (currentQuest && questContext) {
+                const completedMap: Record<string, boolean> = {};
+                for (const obj of questContext.objectives) {
+                  completedMap[obj.id] = obj.completed;
+                }
+
+                const pendingObjectives = getPendingChatObjectives(currentQuest, completedMap);
+
+                if (pendingObjectives.length > 0) {
+                  // Get conversation history for context
+                  const conversationHistory = copilotBridge.getHistory(agentId);
+
+                  const verificationPrompt = buildVerificationPrompt(
+                    pendingObjectives,
+                    parsed.content!,
+                    fullResponse,
+                    conversationHistory
+                  );
+
+                  // Notify frontend that verification is starting
+                  isVerifyingQuest = true;
+                  sendMessage(ws, 'quest-verification-start', { agentId });
+
+                  try {
+                    const llmResponse = await copilotBridge.sendVerificationPrompt(agentId, verificationPrompt);
+                    const matched = parseVerificationResponse(llmResponse, pendingObjectives);
+
+                    for (const match of matched) {
+                      console.log(`[ChatVerify] Objective ${match.objectiveId} completed via ${match.matchedOn} for quest ${currentQuest.id}`);
+                      sendMessage(ws, 'quest-objective-completed', {
+                        questId: currentQuest.id,
+                        objectiveId: match.objectiveId,
+                        matchedOn: match.matchedOn,
+                      });
+                    }
+                  } catch (verifyError) {
+                    console.error('[ChatVerify] LLM verification failed:', verifyError);
+                  } finally {
+                    isVerifyingQuest = false;
+                    sendMessage(ws, 'quest-verification-end', { agentId });
+
+                    // Process any queued messages that arrived during verification
+                    while (pendingInputQueue.length > 0) {
+                      const queued = pendingInputQueue.shift()!;
+                      console.log(`[Queue] Processing queued message for ${queued.agentId}: "${queued.content.slice(0, 40)}..."`);
+                      // Re-dispatch the queued message through the normal input handler
+                      // by emitting a synthetic 'message' event on the websocket
+                      const syntheticMessage = JSON.stringify({
+                        type: 'input',
+                        payload: { agentId: queued.agentId, content: queued.content },
+                        timestamp: new Date().toISOString(),
+                      });
+                      ws.emit('message', Buffer.from(syntheticMessage));
+                      // Only process one at a time - the next one will be picked up
+                      // after this message completes
+                      break;
+                    }
+                  }
+                }
+              }
             }
             break;
           }

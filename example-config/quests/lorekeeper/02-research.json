@@ -19,11 +19,13 @@
     },
     {
       "id": "obj-ask-question",
-      "description": "Use the Lorekeeper (Ask mode) to understand a piece of code",
+      "description": "Ask the Lorekeeper to explain any piece of code",
       "verification": {
-        "type": "manual",
+        "type": "chat",
         "config": {
-          "confirmationText": "I have asked the Lorekeeper about the code"
+          "topicPattern": "explain|understand|what does|how does|what is|tell me about|walk me through",
+          "matchAgentResponse": false,
+          "caseInsensitive": true
         }
       }
     }

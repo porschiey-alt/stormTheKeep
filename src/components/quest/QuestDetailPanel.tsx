@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDown,
@@ -18,6 +18,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useQuest } from '@/hooks/useQuest';
+import { useGameStore } from '@/stores/gameStore';
 import { useTheme } from '@/hooks/useTheme';
 import { getThemeArtForId } from '@/art';
 import { FeedbackButton } from '@/components/feedback/FeedbackButton';
@@ -57,6 +58,13 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
   const progress = questState.progress[quest.id];
   const isStarted = !!progress;
 
+  // Check if quest has incomplete non-optional chat-type objectives
+  const hasIncompleteChatObjectives = quest.objectives.some(obj => {
+    if (obj.verification.type !== 'chat') return false;
+    if (obj.optional) return false;
+    return !progress?.objectiveProgress?.[obj.id];
+  });
+
   // Helper to describe a verification check
   const getVerificationDescription = (verification: { type: string; config: any }): string => {
     switch (verification.type) {
@@ -79,6 +87,8 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
           return `Environment variable: ${verification.config.varName}`;
         }
         return `Environment check: ${verification.config.type}`;
+      case 'chat':
+        return `Chat interaction: discuss "${verification.config.topicPattern}" with the agent`;
       case 'composite':
         return `Composite check (${verification.config.operator.toUpperCase()}): ${verification.config.checks.length} checks`;
       default:
@@ -162,9 +172,36 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
     }
   };
 
-  const handleVerifyObjective = async (objectiveId: string) => {
+  const openDialog = useGameStore((s) => s.openDialog);
+
+  const handleVerifyObjective = useCallback(async (objectiveId: string) => {
+    const objective = quest.objectives.find((o) => o.id === objectiveId);
+    if (!objective) return;
+
+    // Chat-type objectives should auto-complete via conversation — show confirmation if manually clicked
+    if (objective.verification.type === 'chat') {
+      openDialog({
+        type: 'confirmation',
+        title: 'Skip Chat Objective?',
+        message: 'This objective is designed to complete automatically when you discuss the topic with the agent. Are you sure you want to mark it as done manually?',
+        actions: [
+          {
+            label: 'Yes, mark as done',
+            action: () => { completeObjective(quest.id, objectiveId); },
+            variant: 'secondary',
+          },
+          {
+            label: 'No, I\'ll chat instead',
+            action: () => {},
+            variant: 'primary',
+          },
+        ],
+      });
+      return;
+    }
+
     await completeObjective(quest.id, objectiveId);
-  };
+  }, [quest, completeObjective, openDialog]);
 
   const hasResources = quest.resources && quest.resources.length > 0;
   const hasHints = quest.hints && quest.hints.length > 0;
@@ -328,7 +365,7 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
             <>
               <button
                 onClick={handleVerifyQuest}
-                disabled={verifying}
+                disabled={verifying || hasIncompleteChatObjectives}
                 className="fantasy-button-arcane flex items-center gap-2"
               >
                 {verifying ? (
@@ -336,9 +373,23 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
                 ) : (
                   <CheckCircle size={16} />
                 )}
-                {verifying ? 'Verifying...' : quest.verification.type === 'manual' ? 'Mark as Done' : 'Verify & Complete'}
+                {hasIncompleteChatObjectives
+                  ? '💬 Complete chat objectives first'
+                  : verifying
+                    ? 'Verifying...'
+                    : quest.verification.type === 'manual'
+                      ? 'Mark as Done'
+                      : quest.verification.type === 'chat'
+                        ? 'Auto-completes via chat'
+                        : 'Verify & Complete'}
               </button>
-              {quest.verification.type !== 'manual' && (
+              {hasIncompleteChatObjectives && (
+                <span className="text-xs text-amber-400 flex items-center gap-1">
+                  <span>💬</span>
+                  Chat with the agent to complete highlighted objectives
+                </span>
+              )}
+              {!hasIncompleteChatObjectives && quest.verification.type !== 'manual' && quest.verification.type !== 'chat' && (
                 <span className="text-xs text-parchment-500 flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
                   Auto-verification

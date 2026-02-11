@@ -4,6 +4,7 @@ import { EventEmitter } from 'events';
 import { randomUUID } from 'crypto';
 import * as acp from '@agentclientprotocol/sdk';
 import type { MergedAgentDefinition } from './agentConfigMerger.js';
+import type { QuestContext } from '../utils/questContext.js';
 
 export type AgentId = 'lorekeeper' | 'blacksmith' | 'boredguy' | 'protege' | 'wizard';
 
@@ -1065,7 +1066,8 @@ export class CopilotBridge extends EventEmitter {
     message: string,
     onChunk: (chunk: string) => void,
     onComplete: () => void,
-    onError: (error: Error) => void
+    onError: (error: Error) => void,
+    questContext?: QuestContext | null
   ): Promise<void> {
     console.log(`[${this.instanceId}] sendMessage called for ${agentId}: "${message.slice(0, 50)}..."`);
     const available = await this.checkCopilotAvailable();
@@ -1091,7 +1093,7 @@ export class CopilotBridge extends EventEmitter {
       session.activeToolCalls = 0;
 
       // Build the full prompt with system context and conversation history
-      const fullPrompt = this.buildPromptWithContext(session, message);
+      const fullPrompt = this.buildPromptWithContext(session, message, questContext);
 
       // Send prompt via ACP - this may trigger permission requests
       const promptResult = await session.connection!.prompt({
@@ -1135,14 +1137,107 @@ export class CopilotBridge extends EventEmitter {
   }
 
   /**
+   * Send a verification prompt to the LLM without it appearing in the agent's
+   * conversation history or chat log.  Uses the same ACP session but does NOT
+   * stream output to the frontend — the response is collected internally and
+   * returned as a string.
+   *
+   * This is used for quest-objective verification: after the agent finishes
+   * responding, we silently ask the LLM whether any chat objectives were met.
+   */
+  async sendVerificationPrompt(
+    agentId: AgentId,
+    verificationPrompt: string
+  ): Promise<string> {
+    const available = await this.checkCopilotAvailable();
+    if (!available) {
+      console.log('[Verification] Copilot not available, skipping LLM verification');
+      return '[]';
+    }
+
+    try {
+      const session = await this.getOrCreateACPSession(agentId);
+
+      // Wait if the session is currently processing (the main response)
+      // This shouldn't normally happen since we call this AFTER sendMessage completes
+      if (session.isProcessing) {
+        console.log('[Verification] Session busy, skipping verification');
+        return '[]';
+      }
+
+      session.isProcessing = true;
+      // Capture output internally — do NOT call the chunk callback
+      let verificationResponse = '';
+      session.onChunkCallback = null;
+      session.messageBuffer = '';
+      session.activeToolCalls = 0;
+
+      console.log(`[Verification] Sending verification prompt for ${agentId}...`);
+
+      const promptResult = await session.connection!.prompt({
+        sessionId: session.sessionId!,
+        prompt: [{ type: 'text', text: verificationPrompt }],
+      });
+
+      // Collect any buffered response
+      verificationResponse = session.messageBuffer;
+      session.messageBuffer = '';
+      session.onChunkCallback = null;
+      session.isProcessing = false;
+
+      // Do NOT add to conversation history — this is an internal check
+
+      console.log(`[Verification] Response: ${verificationResponse.slice(0, 200)}`);
+
+      if (promptResult.stopReason !== 'end_turn') {
+        console.log(`[Verification] Prompt finished with stopReason=${promptResult.stopReason}`);
+      }
+
+      return verificationResponse;
+    } catch (error) {
+      console.error('[Verification] ACP error during verification:', error);
+
+      const session = this.sessions.get(agentId);
+      if (session) {
+        session.isProcessing = false;
+        session.onChunkCallback = null;
+      }
+
+      return '[]';
+    }
+  }
+
+  /**
    * Build prompt with conversation context
    */
-  private buildPromptWithContext(session: ACPSession, message: string): string {
+  private buildPromptWithContext(session: ACPSession, message: string, questContext?: QuestContext | null): string {
     const contextLines: string[] = [
       '# System Context',
       session.systemPrompt,
       '',
     ];
+
+    // ✨ NEW: Quest context injection
+    if (questContext) {
+      contextLines.push('## Current Quest Context');
+      contextLines.push(`Quest: ${questContext.title}`);
+      contextLines.push(`Description: ${questContext.description}`);
+      contextLines.push('');
+      contextLines.push('Objectives:');
+      questContext.objectives.forEach(obj => {
+        const status = obj.completed ? '✅' : '⬜';
+        contextLines.push(`  ${status} ${obj.description}`);
+      });
+      contextLines.push('');
+      
+      if (questContext.hints && questContext.hints.length > 0) {
+        contextLines.push('Available Hints:');
+        questContext.hints.forEach((hint, i) => {
+          contextLines.push(`  ${i + 1}. ${hint}`);
+        });
+        contextLines.push('');
+      }
+    }
 
     if (session.conversationHistory.length > 0) {
       contextLines.push('# Conversation History');

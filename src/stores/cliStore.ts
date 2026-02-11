@@ -27,6 +27,9 @@ interface CLIStore extends CLIState, CLIActions {
   currentToolCall: ToolCallInfo | null;
   setToolCall: (toolName: string, callId?: string) => void;
   clearToolCall: () => void;
+  // Quest verification state (LLM checking for chat objective completion)
+  isVerifyingQuest: boolean;
+  setVerifyingQuest: (verifying: boolean) => void;
 }
 
 export const useCLIStore = create<CLIStore>()(
@@ -41,6 +44,7 @@ export const useCLIStore = create<CLIStore>()(
     currentThought: '',
     thoughtBuffer: '',
     currentToolCall: null,
+    isVerifyingQuest: false,
 
     // Actions
     setActiveAgent: (agentId: AgentId) => {
@@ -264,6 +268,10 @@ export const useCLIStore = create<CLIStore>()(
     clearToolCall: () => {
       set({ currentToolCall: null });
     },
+
+    setVerifyingQuest: (verifying: boolean) => {
+      set({ isVerifyingQuest: verifying });
+    },
   })
 );
 
@@ -277,6 +285,7 @@ export const usePendingPermission = () => useCLIStore((state) => state.pendingPe
 export const usePendingPermissions = () => useCLIStore((state) => state.pendingPermissions);
 export const useCurrentThought = () => useCLIStore((state) => state.currentThought);
 export const useCurrentToolCall = () => useCLIStore((state) => state.currentToolCall);
+export const useIsVerifyingQuest = () => useCLIStore((state) => state.isVerifyingQuest);
 export const useAgentSession = (agentId: AgentId | null) =>
   useCLIStore((state) => agentId ? state.sessions[agentId] : undefined);
 export const useAgentMessages = (agentId: AgentId | null) =>

@@ -38,6 +38,18 @@
           "condition": "exists"
         }
       }
+    },
+    {
+      "id": "obj-meet-blacksmith",
+      "description": "Introduce yourself to the Blacksmith and ask about the forge",
+      "verification": {
+        "type": "chat",
+        "config": {
+          "topicPattern": "forge|setup|environment|tools|getting started|hello|introduce|who are you",
+          "matchAgentResponse": false,
+          "caseInsensitive": true
+        }
+      }
     }
   ],
   "hints": [

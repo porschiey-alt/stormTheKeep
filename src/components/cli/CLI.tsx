@@ -32,6 +32,7 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
   const {
     isConnected,
     isProcessing,
+    isVerifyingQuest,
     activeAgent,
     messages,
     // Use direct store selector for pendingPermission to ensure re-render
@@ -239,6 +240,7 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
                   messages={messages}
                   isConnected={isConnected}
                   isProcessing={isProcessing}
+                  isVerifyingQuest={isVerifyingQuest}
                   currentThought={currentThought}
                   onInput={sendMessage}
                   onCancel={cancelProcessing}

@@ -84,6 +84,7 @@ export function EmbeddedTerminal({
   const {
     isConnected,
     isProcessing,
+    isVerifyingQuest,
     activeAgent,
     currentThought,
     currentToolCall,
@@ -207,6 +208,7 @@ export function EmbeddedTerminal({
               messages={messages}
               isConnected={isConnected}
               isProcessing={isProcessing}
+              isVerifyingQuest={isVerifyingQuest}
               currentThought={currentThought}
               onInput={sendMessage}
               onCancel={cancelProcessing}

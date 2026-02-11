@@ -22,6 +22,8 @@ interface ChatTerminalProps {
   messages: CLIMessage[];
   isConnected: boolean;
   isProcessing: boolean;
+  /** Whether LLM-based quest verification is running in the background */
+  isVerifyingQuest?: boolean;
   currentThought?: string;
   onInput: (input: string) => void;
   onCancel: () => void;
@@ -41,6 +43,7 @@ export function ChatTerminal({
   messages,
   isConnected,
   isProcessing,
+  isVerifyingQuest = false,
   currentThought = '',
   onInput,
   onCancel,
@@ -105,6 +108,14 @@ export function ChatTerminal({
 
   return (
     <div className="flex flex-col h-full bg-stone-900">
+      {/* Quest Verification Status */}
+      {isVerifyingQuest && (
+        <div className="flex items-center gap-2 px-4 py-1.5 bg-arcane-900/30 border-b border-arcane-700/30 text-arcane-400 text-xs">
+          <span className="animate-pulse">🔍</span>
+          <span>Checking for quest completion...</span>
+        </div>
+      )}
+
       {/* Message Area - fills available space */}
       <div
         ref={messageAreaRef}
@@ -184,7 +195,7 @@ export function ChatTerminal({
         )}
       </div>
 
-      {/* Input Area */}
+      {/* Input Area - allowed during verification, blocked only during processing */}
       <ChatInput
         onSubmit={onInput}
         disabled={!isConnected || isProcessing}

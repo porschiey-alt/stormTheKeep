@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { useCLIStore } from '@/stores/cliStore';
+import { useGameStore } from '@/stores/gameStore';
 import type { AgentId } from '@/types/agent';
 import type { AgentDefinition, CLIMessage, PermissionRequest } from '@/types/cli';
 
@@ -31,6 +32,8 @@ let sharedPtyOutputCallbacks: Set<(data: string) => void> = new Set();
 interface UseCLIReturn {
   isConnected: boolean;
   isProcessing: boolean;
+  /** Whether LLM-based quest verification is running (non-blocking) */
+  isVerifyingQuest: boolean;
   activeAgent: AgentId | null;
   messages: CLIMessage[];
   /** The first/current permission request in the queue, or null if queue is empty */
@@ -63,6 +66,7 @@ export function useCLI(): UseCLIReturn {
     sessions,
     isConnected,
     isProcessing,
+    isVerifyingQuest,
     pendingPermissions,
     currentThought,
     currentToolCall,
@@ -345,6 +349,38 @@ export function useCLI(): UseCLIReturn {
         responseBufferRef.current = '';
         useCLIStore.getState().clearThought();
         useCLIStore.getState().clearToolCall();
+        break;
+      }
+
+      case 'quest-verification-start': {
+        // LLM is checking for quest completion — set verifying state
+        console.log('[Chat Verify] Quest verification started');
+        useCLIStore.getState().setVerifyingQuest(true);
+        break;
+      }
+
+      case 'quest-verification-end': {
+        // LLM quest verification finished
+        console.log('[Chat Verify] Quest verification ended');
+        useCLIStore.getState().setVerifyingQuest(false);
+        break;
+      }
+
+      case 'input-queued': {
+        // Server acknowledged a queued message during verification
+        const payload = message.payload as { agentId: AgentId; position: number };
+        console.log(`[Queue] Message queued at position ${payload.position}`);
+        break;
+      }
+
+      case 'quest-objective-completed': {
+        const payload = message.payload as {
+          questId: string;
+          objectiveId: string;
+          matchedOn: 'user_message' | 'agent_response' | 'llm_analysis';
+        };
+        console.log(`[Chat Verify] Objective ${payload.objectiveId} auto-completed for quest ${payload.questId} via ${payload.matchedOn}`);
+        useGameStore.getState().completeObjective(payload.questId, payload.objectiveId);
         break;
       }
 
@@ -654,6 +690,7 @@ export function useCLI(): UseCLIReturn {
   return {
     isConnected,
     isProcessing,
+    isVerifyingQuest,
     activeAgent,
     messages: currentMessages,
     pendingPermission,

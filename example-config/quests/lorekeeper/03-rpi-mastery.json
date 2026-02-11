@@ -8,11 +8,13 @@
   "objectives": [
     {
       "id": "obj-plan",
-      "description": "Create a simple plan for a small change (in a comment or document)",
+      "description": "Discuss a plan for a change with the Lorekeeper",
       "verification": {
-        "type": "manual",
+        "type": "chat",
         "config": {
-          "confirmationText": "I have created a plan for my change"
+          "topicPattern": "plan|approach|strategy|steps|outline|design|how should i|how would i",
+          "matchAgentResponse": false,
+          "caseInsensitive": true
         }
       }
     },
@@ -29,11 +31,13 @@
     },
     {
       "id": "obj-reflect",
-      "description": "Reflect on the R.P.I. process - what did you learn?",
+      "description": "Discuss the R.P.I. process with the Lorekeeper",
       "verification": {
-        "type": "manual",
+        "type": "chat",
         "config": {
-          "confirmationText": "I understand R.P.I. and am ready for more"
+          "topicPattern": "r\\.?p\\.?i|research.+plan.+implement|what i learned|reflection|process",
+          "matchAgentResponse": false,
+          "caseInsensitive": true
         }
       }
     }

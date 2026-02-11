@@ -4,6 +4,8 @@ import path from 'path';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { simpleGit, SimpleGit } from 'simple-git';
+import { loadAllQuests, unwrapProgress } from '../utils/questContext.js';
+import { readProgress } from '../utils/progressPath.js';
 
 const execAsync = promisify(exec);
 
@@ -13,7 +15,7 @@ interface VerificationRequest {
   questId: string;
   objectiveId?: string;
   verification: {
-    type: 'manual' | 'file' | 'command' | 'git' | 'env' | 'composite';
+    type: 'manual' | 'file' | 'command' | 'git' | 'env' | 'composite' | 'chat';
     config: unknown;
   };
 }
@@ -27,9 +29,18 @@ interface VerificationResult {
 
 // POST /api/verify - Verify quest completion
 verifyRouter.post('/', async (req, res) => {
-  const { verification } = req.body as VerificationRequest;
+  const { questId, objectiveId, verification } = req.body as VerificationRequest;
 
   try {
+    // For quest-level manual verification, check chat objectives first
+    if (verification.type === 'manual' && questId && !objectiveId) {
+      const chatCheck = await checkChatObjectivesComplete(questId);
+      if (!chatCheck.success) {
+        res.json(chatCheck);
+        return;
+      }
+    }
+
     const result = await runVerification(verification);
     res.json(result);
   } catch (error) {
@@ -40,6 +51,64 @@ verifyRouter.post('/', async (req, res) => {
     });
   }
 });
+
+/**
+ * Check that all non-optional chat-type objectives are complete before
+ * allowing a quest-level manual verification to succeed.
+ */
+async function checkChatObjectivesComplete(questId: string): Promise<VerificationResult> {
+  const allQuests = await loadAllQuests();
+  const quest = allQuests.find(q => q.id === questId);
+
+  if (!quest) {
+    // Quest not found — don't block, let normal verification handle it
+    return { success: true, message: 'Quest not found, skipping chat check' };
+  }
+
+  // Find non-optional chat-type objectives
+  const chatObjectives = quest.objectives.filter(
+    obj => obj.verification.type === 'chat' && !obj.optional
+  );
+
+  if (chatObjectives.length === 0) {
+    // No chat objectives to enforce
+    return { success: true, message: 'No chat objectives to check' };
+  }
+
+  // Load player progress
+  const raw = await readProgress();
+  if (!raw) {
+    return {
+      success: false,
+      message: 'Complete all chat objectives before finishing this quest. Chat with the agent to make progress.',
+    };
+  }
+
+  const progress = unwrapProgress(raw);
+  if (!progress || !progress.quests) {
+    return {
+      success: false,
+      message: 'Complete all chat objectives before finishing this quest. Chat with the agent to make progress.',
+    };
+  }
+
+  const questProgress = progress.quests.progress?.[questId];
+  const objectiveProgress = questProgress?.objectiveProgress || {};
+
+  const incompleteChatObjectives = chatObjectives.filter(
+    obj => !objectiveProgress[obj.id]
+  );
+
+  if (incompleteChatObjectives.length > 0) {
+    const descriptions = incompleteChatObjectives.map(obj => obj.description).join(', ');
+    return {
+      success: false,
+      message: `Complete all chat objectives before finishing this quest. Remaining: ${descriptions}`,
+    };
+  }
+
+  return { success: true, message: 'All chat objectives complete' };
+}
 
 async function runVerification(verification: VerificationRequest['verification']): Promise<VerificationResult> {
   switch (verification.type) {
@@ -55,9 +124,27 @@ async function runVerification(verification: VerificationRequest['verification']
       return verifyEnv(verification.config as EnvConfig);
     case 'composite':
       return verifyComposite(verification.config as CompositeConfig);
+    case 'chat':
+      return verifyChat(verification.config as ChatConfig);
     default:
       return { success: false, message: `Unknown verification type: ${verification.type}` };
   }
+}
+
+// Chat verification - auto-completed through conversation, or manually confirmed
+interface ChatConfig {
+  topicPattern: string;
+  matchAgentResponse?: boolean;
+  caseInsensitive?: boolean;
+}
+
+async function verifyChat(_config: ChatConfig): Promise<VerificationResult> {
+  // Chat verification happens automatically via post-response analysis in websocket.ts.
+  // When triggered manually via the verify button, we treat it as a manual confirmation.
+  return {
+    success: true,
+    message: 'Chat verification: auto-completed through conversation, or manually confirmed',
+  };
 }
 
 // Manual verification - always succeeds (player confirms)
