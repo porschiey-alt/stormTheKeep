@@ -199,6 +199,7 @@ export interface ParsedCommand {
 export interface CLIActions {
   setActiveAgent: (agentId: AgentId) => void;
   addMessage: (agentId: AgentId, message: Omit<CLIMessage, 'id' | 'timestamp'>) => void;
+  updateMessage: (agentId: AgentId, messageId: string, updateFn: (message: CLIMessage) => CLIMessage) => void;
   clearMessages: (agentId: AgentId) => void;
   setConnected: (connected: boolean) => void;
   setProcessing: (processing: boolean) => void;

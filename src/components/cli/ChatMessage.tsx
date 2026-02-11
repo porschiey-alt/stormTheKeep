@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, forwardRef } from 'react';
+import { useMemo, forwardRef } from 'react';
 import { motion } from 'framer-motion';
 import { markdownToHtml, containsMarkdown } from '@/utils/markdownToHtml';
 import type { AgentId } from '@/types/agent';
@@ -16,36 +16,22 @@ const AGENT_CONFIG: Record<AgentId, { emoji: string; name: string }> = {
 interface ChatMessageProps {
   message: CLIMessage;
   agentId: AgentId | null;
-  isAnimating?: boolean;
   /** For 'thinking' messages: true if this is the most recent one (shows shimmer animation) */
   isLatestThinking?: boolean;
-  onAnimationComplete?: () => void;
 }
-
-// Time per line for typewriter animation (ms)
-const LINE_REVEAL_TIME = 150;
-// Character delay for animation
-const CHAR_DELAY = 5;
 
 /**
  * ChatMessage - Renders a single message in the chat interface
  * Features:
  * - Rich HTML/markdown rendering
- * - Typewriter animation for agent responses
+ * - Natural streaming (content updates as chunks arrive)
  * - Different styling for user/agent/system/error messages
  */
 export const ChatMessage = forwardRef<HTMLDivElement, ChatMessageProps>(function ChatMessage({
   message,
   agentId,
-  isAnimating = false,
   isLatestThinking = false,
-  onAnimationComplete,
 }, ref) {
-  const [displayedContent, setDisplayedContent] = useState('');
-  const [isComplete, setIsComplete] = useState(!isAnimating);
-  const animationRef = useRef<NodeJS.Timeout | null>(null);
-  const abortRef = useRef(false);
-
   // Convert markdown to HTML
   const htmlContent = useMemo(() => {
     if (containsMarkdown(message.content)) {
@@ -58,59 +44,6 @@ export const ChatMessage = forwardRef<HTMLDivElement, ChatMessageProps>(function
       .replace(/>/g, '&gt;')
       .replace(/\n/g, '<br />');
   }, [message.content]);
-
-  // Typewriter animation effect
-  useEffect(() => {
-    if (!isAnimating) {
-      setDisplayedContent(htmlContent);
-      setIsComplete(true);
-      return;
-    }
-
-    abortRef.current = false;
-    setDisplayedContent('');
-    setIsComplete(false);
-
-    // For HTML content, we animate by revealing characters
-    // but we need to be careful with HTML tags
-    const plainContent = message.content;
-    let currentIndex = 0;
-    const charDelay = Math.min(CHAR_DELAY, LINE_REVEAL_TIME / Math.max(plainContent.length, 1));
-
-    const animate = () => {
-      if (abortRef.current) {
-        return;
-      }
-
-      if (currentIndex < plainContent.length) {
-        currentIndex++;
-        // For animation, show partial plain text converted to HTML
-        const partialText = plainContent.slice(0, currentIndex);
-        const partialHtml = containsMarkdown(partialText)
-          ? markdownToHtml(partialText)
-          : partialText
-              .replace(/&/g, '&amp;')
-              .replace(/</g, '&lt;')
-              .replace(/>/g, '&gt;')
-              .replace(/\n/g, '<br />');
-        setDisplayedContent(partialHtml);
-        animationRef.current = setTimeout(animate, charDelay);
-      } else {
-        setDisplayedContent(htmlContent);
-        setIsComplete(true);
-        onAnimationComplete?.();
-      }
-    };
-
-    animationRef.current = setTimeout(animate, charDelay);
-
-    return () => {
-      abortRef.current = true;
-      if (animationRef.current) {
-        clearTimeout(animationRef.current);
-      }
-    };
-  }, [htmlContent, isAnimating, message.content, onAnimationComplete]);
 
   const agentConfig = agentId ? AGENT_CONFIG[agentId] : null;
 
@@ -193,7 +126,7 @@ export const ChatMessage = forwardRef<HTMLDivElement, ChatMessageProps>(function
             )}
             <span
               className="relative z-10"
-              dangerouslySetInnerHTML={{ __html: displayedContent }}
+              dangerouslySetInnerHTML={{ __html: htmlContent }}
             />
           </div>
         </div>
@@ -227,11 +160,8 @@ export const ChatMessage = forwardRef<HTMLDivElement, ChatMessageProps>(function
           
           {/* Message content */}
           <div
-            className={`
-              chat-message-content prose prose-invert prose-sm max-w-none
-              ${!isComplete ? 'animate-pulse-subtle' : ''}
-            `}
-            dangerouslySetInnerHTML={{ __html: displayedContent }}
+            className="chat-message-content prose prose-invert prose-sm max-w-none"
+            dangerouslySetInnerHTML={{ __html: htmlContent }}
           />
         </div>
       </div>

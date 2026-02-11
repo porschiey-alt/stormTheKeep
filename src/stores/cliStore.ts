@@ -140,6 +140,33 @@ export const useCLIStore = create<CLIStore>()(
       });
     },
 
+    updateMessage: (agentId: AgentId, messageId: string, updateFn: (message: CLIMessage) => CLIMessage) => {
+      set((state) => {
+        const session = state.sessions[agentId];
+        if (!session) return state;
+
+        const messageIndex = session.messages.findIndex(m => m.id === messageId);
+        if (messageIndex === -1) return state;
+
+        const updatedMessages = [...session.messages];
+        const existingMessage = updatedMessages[messageIndex];
+        if (existingMessage) {
+          updatedMessages[messageIndex] = updateFn(existingMessage);
+        }
+
+        return {
+          sessions: {
+            ...state.sessions,
+            [agentId]: {
+              ...session,
+              messages: updatedMessages,
+              lastActive: new Date(),
+            },
+          },
+        };
+      });
+    },
+
     clearMessages: (agentId: AgentId) => {
       set((state) => {
         const session = state.sessions[agentId];

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
@@ -48,11 +48,9 @@ export function ChatTerminal({
   onInput,
   onCancel,
 }: ChatTerminalProps) {
-  const [animatingMessageId, setAnimatingMessageId] = useState<string | null>(null);
   const [spinnerFrame, setSpinnerFrame] = useState(0);
   
   const messageAreaRef = useRef<HTMLDivElement>(null);
-  const lastMessageCountRef = useRef(0);
 
   const agentConfig = activeAgent ? AGENT_CONFIG[activeAgent] : null;
 
@@ -67,31 +65,13 @@ export function ChatTerminal({
     return () => clearInterval(interval);
   }, [isProcessing]);
 
-  // Auto-scroll to bottom when new messages arrive
+  // Auto-scroll to bottom when new messages arrive or during streaming updates
   useEffect(() => {
-    if (messages.length > lastMessageCountRef.current) {
-      const newMessages = messages.slice(lastMessageCountRef.current);
-      
-      // Set animating for agent messages
-      for (const msg of newMessages) {
-        if (msg.type === 'agent') {
-          setAnimatingMessageId(msg.id);
-          break;
-        }
-      }
-      
-      // Scroll to bottom
-      if (messageAreaRef.current) {
-        messageAreaRef.current.scrollTop = messageAreaRef.current.scrollHeight;
-      }
+    // Scroll to bottom when messages array changes (either new messages or streaming content updates)
+    if (messageAreaRef.current) {
+      messageAreaRef.current.scrollTop = messageAreaRef.current.scrollHeight;
     }
-    lastMessageCountRef.current = messages.length;
   }, [messages]);
-
-  // Handle animation complete
-  const handleAnimationComplete = useCallback(() => {
-    setAnimatingMessageId(null);
-  }, []);
 
   // Handle Ctrl+C to cancel processing
   useEffect(() => {
@@ -162,9 +142,7 @@ export function ChatTerminal({
                 key={msg.id}
                 message={msg}
                 agentId={activeAgent}
-                isAnimating={msg.id === animatingMessageId}
                 isLatestThinking={isLatestThinking}
-                onAnimationComplete={handleAnimationComplete}
               />
             );
           })}

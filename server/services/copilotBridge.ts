@@ -815,10 +815,14 @@ export class CopilotBridge extends EventEmitter {
               const text = chunk.content.text;
               console.log(`AGENT_MESSAGE_CHUNK: "${text.slice(0, 60)}..." (buffer: ${session.messageBuffer.length} chars)`);
               
-              // Buffer message chunks - they will either be:
-              // 1. Flushed as an "intermediate message" when a tool starts
-              // 2. Sent as the final response when processing completes
+              // Send chunks immediately as they arrive for natural streaming experience
+              // Buffer them as well for conversation history
               session.messageBuffer += text;
+              
+              // Send chunk to client immediately if callback is available
+              if (session.onChunkCallback) {
+                session.onChunkCallback(text);
+              }
             }
             break;
           }
@@ -1025,6 +1029,55 @@ export class CopilotBridge extends EventEmitter {
     session.connection = connection;
     session.sessionId = sessionResult.sessionId;
 
+    // Select the model for this session
+    // The Copilot CLI may default to a model that the backend no longer supports,
+    // so we explicitly set a known working model after session creation.
+    const modelState = (sessionResult as any).models;
+    if (modelState) {
+      const availableModels: Array<{ modelId: string; name: string }> = modelState.availableModels || [];
+      const currentModel = modelState.currentModelId;
+      console.log(`ACP session ${session.agentId} - default model: ${currentModel}, available: ${availableModels.map(m => m.modelId).join(', ')}`);
+
+      // Determine desired model: env var override > preferred model list > current default
+      const desiredModel = process.env.COPILOT_MODEL;
+      // Preferred models: find the latest Claude Opus version available, then fall back to others
+      // Sort available claude-opus models by version descending to pick the latest
+      const claudeOpusModels = availableModels
+        .filter(m => m.modelId.startsWith('claude-opus'))
+        .map(m => m.modelId)
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      const preferredModels = [...claudeOpusModels, 'gpt-4.1', 'gpt-5-mini'];
+      const availableIds = new Set(availableModels.map(m => m.modelId));
+
+      let targetModel: string | null = null;
+      if (desiredModel && availableIds.has(desiredModel)) {
+        targetModel = desiredModel;
+      } else if (desiredModel) {
+        console.warn(`COPILOT_MODEL="${desiredModel}" is not in the available models list. Falling back to preferred model.`);
+      }
+
+      if (!targetModel) {
+        targetModel = preferredModels.find(m => availableIds.has(m)) || null;
+      }
+
+      if (targetModel && targetModel !== currentModel) {
+        try {
+          await connection.unstable_setSessionModel({
+            sessionId: session.sessionId!,
+            modelId: targetModel,
+          });
+          console.log(`ACP session ${session.agentId} - model switched: ${currentModel} → ${targetModel}`);
+        } catch (modelError) {
+          console.error(`Failed to set model to ${targetModel} for ${session.agentId}:`, modelError);
+          console.log(`Continuing with default model: ${currentModel}`);
+        }
+      } else if (targetModel) {
+        console.log(`ACP session ${session.agentId} - already using preferred model: ${currentModel}`);
+      } else {
+        console.log(`ACP session ${session.agentId} - no preferred model available, using default: ${currentModel}`);
+      }
+    }
+
     console.log(`ACP session created for agent: ${session.agentId} (with permission support)`);
 
     copilotProcess.on('exit', (code) => {
@@ -1101,12 +1154,8 @@ export class CopilotBridge extends EventEmitter {
         prompt: [{ type: 'text', text: fullPrompt }],
       });
 
-      // Flush any remaining buffered content as the final response
-      // This is the "final message" that gets processed through normal flow
-      if (session.messageBuffer.trim()) {
-        onChunk(session.messageBuffer);
-        session.messageBuffer = '';
-      }
+      // All chunks have been sent as they arrived
+      // messageBuffer contains the full response for conversation history
       
       session.onChunkCallback = null;
       session.isProcessing = false;
@@ -1124,7 +1173,7 @@ export class CopilotBridge extends EventEmitter {
       onComplete();
 
     } catch (error) {
-      console.error('ACP error:', error);
+      console.error(`ACP error for ${agentId}:`, error instanceof Error ? error.message : error);
       
       const session = this.sessions.get(agentId);
       if (session) {

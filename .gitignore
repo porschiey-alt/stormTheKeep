@@ -84,3 +84,4 @@ test-*.html
 
 # Game saves
 example-config/progress/**
+.stk-config/

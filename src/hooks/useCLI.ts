@@ -55,7 +55,7 @@ interface UseCLIReturn {
 }
 
 export function useCLI(): UseCLIReturn {
-  const responseBufferRef = useRef<string>('');
+  const streamingMessageIdRef = useRef<string | null>(null);
   const mountedRef = useRef<boolean>(true);
   // Default to 'acp' mode since PTY has cross-platform issues (Windows AttachConsole errors)
   const [terminalMode, setTerminalMode] = useState<TerminalMode>('acp');
@@ -190,21 +190,53 @@ export function useCLI(): UseCLIReturn {
             useCLIStore.getState().clearToolCall();
           }
         } else if (payload.isComplete) {
-          // Response complete - add the buffered content as a message
-          if (responseBufferRef.current) {
-            addMessage(payload.agentId, {
-              type: 'agent',
-              content: responseBufferRef.current,
-              agentId: payload.agentId,
-            });
-            responseBufferRef.current = '';
-          }
+          // Response complete - clear the streaming message ID
+          streamingMessageIdRef.current = null;
           setProcessing(false);
           useCLIStore.getState().clearThought();
           useCLIStore.getState().clearToolCall();
         } else {
-          // Streaming chunk - buffer it for the final message
-          responseBufferRef.current += payload.content;
+          // Streaming chunk - create or update message
+          if (!streamingMessageIdRef.current) {
+            // First chunk - create a new message with a known ID
+            const messageId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+            streamingMessageIdRef.current = messageId;
+            
+            // Manually add message with known ID to the session
+            const store = useCLIStore.getState();
+            const session = store.sessions[payload.agentId];
+            const newMessage: CLIMessage = {
+              id: messageId,
+              type: 'agent',
+              content: payload.content,
+              agentId: payload.agentId,
+              timestamp: new Date(),
+            };
+            
+            if (session) {
+              useCLIStore.setState({
+                sessions: {
+                  ...store.sessions,
+                  [payload.agentId]: {
+                    ...session,
+                    messages: [...session.messages, newMessage],
+                    lastActive: new Date(),
+                  },
+                },
+              });
+            }
+          } else {
+            // Subsequent chunk - update existing message
+            const store = useCLIStore.getState();
+            store.updateMessage(
+              payload.agentId,
+              streamingMessageIdRef.current,
+              (msg) => ({
+                ...msg,
+                content: msg.content + payload.content,
+              })
+            );
+          }
         }
         break;
       }
@@ -346,7 +378,7 @@ export function useCLI(): UseCLIReturn {
           });
         }
         setProcessing(false);
-        responseBufferRef.current = '';
+        streamingMessageIdRef.current = null;
         useCLIStore.getState().clearThought();
         useCLIStore.getState().clearToolCall();
         break;
@@ -392,7 +424,7 @@ export function useCLI(): UseCLIReturn {
           agentId: payload.agentId,
         });
         setProcessing(false);
-        responseBufferRef.current = '';
+        streamingMessageIdRef.current = null;
         useCLIStore.getState().clearPendingPermissions();
         useCLIStore.getState().clearThought();
         useCLIStore.getState().clearToolCall();
@@ -510,6 +542,9 @@ export function useCLI(): UseCLIReturn {
     const agent = useCLIStore.getState().activeAgent;
     if (!agent) return;
 
+    // Reset streaming message ID for new request
+    streamingMessageIdRef.current = null;
+
     // In PTY mode, we don't add messages to store - terminal shows them directly
     // In ACP mode, we add to store
     if (terminalMode === 'acp') {
@@ -520,7 +555,6 @@ export function useCLI(): UseCLIReturn {
       });
       setProcessing(true);
     }
-    responseBufferRef.current = '';
 
     sharedWs.send(JSON.stringify({
       type: 'input',
