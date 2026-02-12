@@ -2,6 +2,9 @@ import { spawn, ChildProcess } from 'child_process';
 import { Readable, Writable } from 'stream';
 import { EventEmitter } from 'events';
 import { randomUUID } from 'crypto';
+import { readFileSync, existsSync } from 'fs';
+import { join } from 'path';
+import { homedir } from 'os';
 import * as acp from '@agentclientprotocol/sdk';
 import type { MergedAgentDefinition } from './agentConfigMerger.js';
 import type { QuestContext } from '../utils/questContext.js';
@@ -462,12 +465,36 @@ export class CopilotBridge extends EventEmitter {
 
   /**
    * Check if Copilot CLI is authenticated/logged in
-   * Checks environment variables and gh auth status
+   * Checks Copilot CLI config, environment variables, and gh auth status (in that order)
    */
   async checkCopilotLoggedIn(): Promise<{ loggedIn: boolean; method?: string; error?: string }> {
     console.log('Checking Copilot CLI authentication status...');
     
-    // Check environment variables first (fastest)
+    // 1. Check Copilot CLI's own config first (preferred — supports `copilot login`)
+    try {
+      const copilotConfigDir = process.env.COPILOT_CONFIG_DIR || join(homedir(), '.copilot');
+      const copilotConfigPath = join(copilotConfigDir, 'config.json');
+      
+      if (existsSync(copilotConfigPath)) {
+        const configContent = readFileSync(copilotConfigPath, 'utf-8');
+        const config = JSON.parse(configContent);
+        
+        if (Array.isArray(config.logged_in_users) && config.logged_in_users.length > 0) {
+          const user = config.logged_in_users[0];
+          const loginName = user.login || 'unknown';
+          console.log(`Authenticated via Copilot CLI login (user: ${loginName})`);
+          return { loggedIn: true, method: `Copilot CLI (${loginName})` };
+        }
+        
+        console.log('Copilot CLI config found but no logged_in_users');
+      } else {
+        console.log('No Copilot CLI config found at ' + copilotConfigPath);
+      }
+    } catch (err) {
+      console.log(`Error reading Copilot CLI config: ${err instanceof Error ? err.message : err}`);
+    }
+    
+    // 2. Check environment variables (fast)
     if (process.env.COPILOT_GITHUB_TOKEN) {
       console.log('Authenticated via COPILOT_GITHUB_TOKEN');
       return { loggedIn: true, method: 'COPILOT_GITHUB_TOKEN' };
@@ -483,7 +510,7 @@ export class CopilotBridge extends EventEmitter {
       return { loggedIn: true, method: 'GITHUB_TOKEN' };
     }
     
-    // Check if GitHub CLI is authenticated
+    // 3. Fall back to GitHub CLI auth check
     return new Promise((resolve) => {
       let resolved = false;
       
@@ -510,9 +537,9 @@ export class CopilotBridge extends EventEmitter {
           resolveOnce(true, 'GitHub CLI (gh auth)');
         } else {
           resolveOnce(false, undefined, 'No authentication found. To authenticate:\n' +
-            '  1. Set GITHUB_TOKEN, GH_TOKEN, or COPILOT_GITHUB_TOKEN environment variable, OR\n' +
-            '  2. Run `gh auth login` to authenticate with GitHub CLI, OR\n' +
-            '  3. Run `copilot` in your terminal and use the `/login` command within the CLI');
+            '  1. Run `copilot` in your terminal and use the `/login` command, OR\n' +
+            '  2. Set GITHUB_TOKEN, GH_TOKEN, or COPILOT_GITHUB_TOKEN environment variable, OR\n' +
+            '  3. Run `gh auth login` to authenticate with GitHub CLI');
         }
       });
       
@@ -520,8 +547,8 @@ export class CopilotBridge extends EventEmitter {
         // If gh command doesn't exist, that's okay - user might be using tokens or copilot login
         console.log(`   gh command not available: ${err.message}`);
         resolveOnce(false, undefined, 'No authentication found. To authenticate:\n' +
-          '  1. Set GITHUB_TOKEN, GH_TOKEN, or COPILOT_GITHUB_TOKEN environment variable, OR\n' +
-          '  2. Run `copilot` in your terminal and use the `/login` command within the CLI');
+          '  1. Run `copilot` in your terminal and use the `/login` command, OR\n' +
+          '  2. Set GITHUB_TOKEN, GH_TOKEN, or COPILOT_GITHUB_TOKEN environment variable');
       });
       
       // Timeout after 5 seconds

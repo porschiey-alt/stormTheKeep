@@ -1,12 +1,13 @@
 /**
  * Get the path to the progress directory.
- * This will be inside the config directory (either .stk-config or example-config).
+ * Progress files are always written to .stk-config/progress/ (creating it if needed).
+ * This is different from config files which fall back to example-config for reading.
  */
-export declare function getProgressDir(): Promise<string>;
+export declare function getProgressDir(): string;
 /**
  * Get the path to the progress file.
  */
-export declare function getProgressFilePath(): Promise<string>;
+export declare function getProgressFilePath(): string;
 /**
  * Ensure the progress directory exists.
  */
@@ -20,6 +21,9 @@ export declare function readProgress(): Promise<object | null>;
  * Write progress data to the filesystem using atomic write.
  * Writes to a temporary file first, then renames to prevent corruption
  * from concurrent writes or process crashes.
+ *
+ * On Windows, fs.rename() cannot overwrite existing files, so we delete
+ * the destination file first if it exists (EPERM error workaround).
  */
 export declare function writeProgress(data: object): Promise<void>;
 declare const _default: {
