@@ -516,10 +516,21 @@ export class CopilotBridge extends EventEmitter {
     // 3. Fall back to GitHub CLI auth check
     return new Promise((resolve) => {
       let resolved = false;
+      let stdoutData = '';
+      let stderrData = '';
       
       const check = spawn('gh', ['auth', 'status'], {
         shell: true,
         windowsHide: true,
+      });
+      
+      // Capture stdout to extract username info
+      check.stdout?.on('data', (data) => {
+        stdoutData += data.toString();
+      });
+      
+      check.stderr?.on('data', (data) => {
+        stderrData += data.toString();
       });
       
       const resolveOnce = (loggedIn: boolean, method?: string, error?: string) => {
@@ -528,6 +539,21 @@ export class CopilotBridge extends EventEmitter {
         
         if (loggedIn) {
           console.log(`Authenticated via ${method}`);
+          // Log the full auth status for debugging user issues
+          const fullOutput = (stdoutData + stderrData).trim();
+          if (fullOutput) {
+            console.log('GitHub CLI auth details:');
+            fullOutput.split('\n').forEach(line => {
+              console.log(`  ${line}`);
+              // Extract and highlight the username if present
+              const userMatch = line.match(/Logged in to github\.com as (\S+)/i);
+              if (userMatch) {
+                console.log(`\n👤 Active GitHub account: ${userMatch[1]}`);
+                console.log('   If you have multiple accounts and this is not the one with Copilot access,');
+                console.log('   run: gh auth logout && gh auth login\n');
+              }
+            });
+          }
         } else {
           console.log(`Not authenticated: ${error || 'unknown reason'}`);
         }
@@ -1171,11 +1197,35 @@ export class CopilotBridge extends EventEmitter {
           } catch (modelError) {
             console.error(`Failed to set model to ${targetModel} for ${session.agentId}:`, modelError);
             console.log(`Continuing with default model: ${currentModel}`);
+            
+            // Provide helpful guidance if model switching failed
+            console.log('\n⚠️  MODEL SELECTION ISSUE DETECTED');
+            console.log('If you have multiple GitHub accounts signed into the Copilot CLI,');
+            console.log('the default account may not have access to the latest models.');
+            console.log('\nTo resolve this:');
+            console.log('1. Check which account is active: gh auth status');
+            console.log('2. Log out and log in with the correct account:');
+            console.log('   - gh auth logout');
+            console.log('   - gh auth login');
+            console.log('3. On Windows, you can also remove credentials via Windows Credential Manager');
+            console.log('   (search for "GitHub" credentials and remove unwanted ones)');
+            console.log('4. Restart Storm the Keep after switching accounts\n');
           }
         } else if (targetModel) {
           console.log(`ACP session ${session.agentId} - already using preferred model: ${currentModel}`);
         } else {
           console.log(`ACP session ${session.agentId} - no preferred model available, using default: ${currentModel}`);
+          
+          // Warn if no preferred models are available at all
+          if (claudeOpusModels.length === 0 && !availableIds.has('gpt-4.1') && !availableIds.has('gpt-5-mini')) {
+            console.log('\n⚠️  MODEL ACCESS WARNING');
+            console.log('None of the preferred models (Claude Opus, GPT-4.1, GPT-5-mini) are available.');
+            console.log('This may indicate the current GitHub account does not have access to premium models.');
+            console.log('\nIf you have multiple GitHub accounts:');
+            console.log('1. Check which account is active: gh auth status');
+            console.log('2. Switch to an account with Copilot premium access');
+            console.log('3. See instructions above for switching accounts\n');
+          }
         }
       }
 
@@ -1316,6 +1366,42 @@ export class CopilotBridge extends EventEmitter {
       if (session) {
         session.isProcessing = false;
         session.onChunkCallback = null;
+      }
+      
+      // Check if this is a model-related error
+      // Wrap in try-catch to handle any issues with error message extraction
+      try {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        const lowerErrorMessage = errorMessage.toLowerCase();
+        
+        // Be more specific about model errors to reduce false positives
+        // Look for combinations that indicate model access issues
+        const hasModelKeyword = lowerErrorMessage.includes('model');
+        const hasAccessKeyword = lowerErrorMessage.includes('unsupported') || 
+                                 lowerErrorMessage.includes('not available') ||
+                                 lowerErrorMessage.includes('not found') ||
+                                 lowerErrorMessage.includes('access denied') ||
+                                 lowerErrorMessage.includes('permission');
+        const isModelError = hasModelKeyword && hasAccessKeyword;
+        
+        if (isModelError) {
+          console.log('\n⚠️  POSSIBLE MODEL ACCESS ISSUE');
+          console.log('This error may indicate the current GitHub account does not have access to the requested model.');
+          console.log('\nIf you have multiple GitHub accounts signed into Copilot CLI:');
+          console.log('1. Check which account is currently active: gh auth status');
+          console.log('2. Ensure the active account has access to premium Copilot models');
+          console.log('3. To switch accounts:');
+          console.log('   - gh auth logout');
+          console.log('   - gh auth login');
+          console.log('4. On Windows, remove extra credentials via Windows Credential Manager');
+          console.log('   (Search for "Credential Manager", find "GitHub" credentials, remove unwanted ones)');
+          console.log('5. Restart Storm the Keep after switching accounts\n');
+        }
+      } catch (analysisError) {
+        // If we can't analyze the error message, just skip the enhanced guidance
+        // This is a defensive catch to prevent errors during error handling
+        console.log('Unable to analyze error for model access issues:', 
+                   analysisError instanceof Error ? analysisError.message : 'unknown error');
       }
       
       onError(error as Error);
