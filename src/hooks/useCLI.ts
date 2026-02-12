@@ -61,6 +61,16 @@ interface UseCLIReturn {
 
 export function useCLI(): UseCLIReturn {
   const streamingMessageIdRef = useRef<string | null>(null);
+
+  /**
+   * Finalize the current streaming agent message so the next agent chunk
+   * starts a new chat bubble.  Call this before inserting any system / error
+   * message that should appear *between* parts of the agent response rather
+   * than after the final bubble.
+   */
+  const finalizeStreamingMessage = () => {
+    streamingMessageIdRef.current = null;
+  };
   const mountedRef = useRef<boolean>(true);
   // Default to 'acp' mode since PTY has cross-platform issues (Windows AttachConsole errors)
   const [terminalMode, setTerminalMode] = useState<TerminalMode>('acp');
@@ -110,18 +120,6 @@ export function useCLI(): UseCLIReturn {
           setModesAvailable(payload.modesAvailable);
         }
         
-        // Add welcome message
-        const agent = useCLIStore.getState().activeAgent;
-        if (agent) {
-          const modeInfo = payload.mode === 'pty'
-            ? 'PTY mode (full Copilot CLI).'
-            : 'ACP mode (structured chat).';
-          addMessage(agent, {
-            type: 'system',
-            content: `Connected to Storm the Keep CLI - ${modeInfo}`,
-            agentId: agent,
-          });
-        }
         break;
       }
 
@@ -186,6 +184,8 @@ export function useCLI(): UseCLIReturn {
         };
         
         if (payload.isSystem) {
+          // Split the streaming bubble so this system message appears in order
+          finalizeStreamingMessage();
           addMessage(payload.agentId, {
             type: 'system',
             content: payload.content,
@@ -294,6 +294,8 @@ export function useCLI(): UseCLIReturn {
         
         const agent = useCLIStore.getState().activeAgent;
         if (agent) {
+          // Split the streaming bubble so permission request appears in order
+          finalizeStreamingMessage();
           addMessage(agent, {
             type: 'system',
             content: `Permission requested: ${payload.description}${payload.command ? `\n$ ${payload.command}` : ''}`,
@@ -310,6 +312,8 @@ export function useCLI(): UseCLIReturn {
         // Remove the timed-out permission from the queue
         useCLIStore.getState().removePendingPermission(payload.id);
         
+        // Split the streaming bubble so timeout message appears in order
+        finalizeStreamingMessage();
         addMessage(payload.agentId, {
           type: 'system',
           content: 'Permission request timed out',
@@ -351,6 +355,8 @@ export function useCLI(): UseCLIReturn {
       case 'tool-error': {
         const payload = message.payload as { agentId: AgentId; error: string };
         useCLIStore.getState().clearToolCallHistory();
+        // Split the streaming bubble so error appears in order
+        finalizeStreamingMessage();
         addMessage(payload.agentId, {
           type: 'error',
           content: `Tool error: ${payload.error}`,
@@ -379,6 +385,8 @@ export function useCLI(): UseCLIReturn {
       case 'error': {
         const payload = message.payload as { message: string; agentId?: AgentId };
         const agent = payload.agentId || useCLIStore.getState().activeAgent;
+        // Finalize streaming *before* the error so the bubble splits correctly
+        finalizeStreamingMessage();
         if (agent) {
           addMessage(agent, {
             type: 'error',
@@ -387,7 +395,6 @@ export function useCLI(): UseCLIReturn {
           });
         }
         setProcessing(false);
-        streamingMessageIdRef.current = null;
         useCLIStore.getState().clearThought();
         useCLIStore.getState().clearToolCallHistory();
         break;
@@ -427,13 +434,14 @@ export function useCLI(): UseCLIReturn {
 
       case 'cancelled': {
         const payload = message.payload as { agentId: AgentId };
+        // Finalize streaming *before* the cancel message so the bubble splits correctly
+        finalizeStreamingMessage();
         addMessage(payload.agentId, {
           type: 'system',
           content: 'Processing cancelled',
           agentId: payload.agentId,
         });
         setProcessing(false);
-        streamingMessageIdRef.current = null;
         useCLIStore.getState().clearPendingPermissions();
         useCLIStore.getState().clearThought();
         useCLIStore.getState().clearToolCallHistory();
@@ -662,6 +670,8 @@ export function useCLI(): UseCLIReturn {
           break;
       }
       
+      // Split the streaming bubble so permission response appears in order
+      finalizeStreamingMessage();
       addMessage(agent, {
         type: 'system',
         content: `${symbol} ${message}`,

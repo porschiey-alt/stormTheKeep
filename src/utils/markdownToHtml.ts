@@ -189,6 +189,24 @@ function processMarkdownTables(
  * @param tableLines - Array of table row strings
  * @param restoreBlocks - Function to restore protected blocks (for inline code in cells)
  */
+/**
+ * Apply inline markdown formatting (bold, italic, strikethrough) to text,
+ * returning HTML. Used within table cells so formatting is applied before
+ * the table HTML is protected from further processing.
+ */
+function applyInlineFormattingHtml(text: string): string {
+  let result = text;
+  // Bold **text** or __text__
+  result = result.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  result = result.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+  // Italic *text* or _text_ (not inside words)
+  result = result.replace(/(?<!\w)\*([^*]+)\*(?!\w)/g, '<em>$1</em>');
+  result = result.replace(/(?<!\w)_([^_]+)_(?!\w)/g, '<em>$1</em>');
+  // Strikethrough ~~text~~
+  result = result.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  return result;
+}
+
 function formatTable(tableLines: string[], restoreBlocks: (text: string) => string): string {
   if (tableLines.length < 2) return tableLines.join('\n');
 
@@ -232,7 +250,8 @@ function formatTable(tableLines: string[], restoreBlocks: (text: string) => stri
         // Otherwise escape it
         const hasHtml = restoredCell.includes('<code') || restoredCell.includes('<');
         const cellContent = hasHtml ? restoredCell : escapeHtml(restoredCell);
-        html += `<th>${cellContent}</th>`;
+        // Apply inline markdown formatting (bold, italic, strikethrough) within cell
+        html += `<th>${applyInlineFormattingHtml(cellContent)}</th>`;
       }
       html += '</tr></thead><tbody>';
     } else {
@@ -242,7 +261,8 @@ function formatTable(tableLines: string[], restoreBlocks: (text: string) => stri
         const restoredCell = restoreBlocks(cell);
         const hasHtml = restoredCell.includes('<code') || restoredCell.includes('<');
         const cellContent = hasHtml ? restoredCell : escapeHtml(restoredCell);
-        html += `<td>${cellContent}</td>`;
+        // Apply inline markdown formatting (bold, italic, strikethrough) within cell
+        html += `<td>${applyInlineFormattingHtml(cellContent)}</td>`;
       }
       html += '</tr>';
     }

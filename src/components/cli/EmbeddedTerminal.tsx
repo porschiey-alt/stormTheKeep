@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { Circle } from 'lucide-react';
+import { Circle, Loader2 } from 'lucide-react';
 import { useCLI } from '@/hooks/useCLI';
 import { usePendingPermission, useAgentMessages } from '@/stores/cliStore';
 import { Terminal } from './Terminal';
@@ -191,10 +191,18 @@ export function EmbeddedTerminal({
             {/* Connection status */}
             <div className={`
               flex items-center gap-1 text-xs px-2 py-1 rounded
-              ${isConnected ? 'bg-green-900/50 text-green-400' : 'bg-red-900/50 text-red-400'}
+              ${!isConnected
+                ? 'bg-red-900/50 text-red-400'
+                : !isSessionReady
+                  ? 'bg-yellow-900/50 text-yellow-400'
+                  : 'bg-green-900/50 text-green-400'}
             `}>
-              <Circle size={8} fill={isConnected ? '#4ade80' : '#f87171'} />
-              <span>{isConnected ? 'Connected' : 'Disconnected'}</span>
+              {isConnected && !isSessionReady ? (
+                <Loader2 size={10} className="animate-spin" />
+              ) : (
+                <Circle size={8} fill={!isConnected ? '#f87171' : '#4ade80'} />
+              )}
+              <span>{!isConnected ? 'Disconnected' : !isSessionReady ? 'Connecting…' : 'Connected'}</span>
             </div>
           </div>
         </div>

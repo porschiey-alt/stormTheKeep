@@ -1,4 +1,5 @@
 
+import { useState, useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { useGameStore } from '@/stores/gameStore';
@@ -23,7 +24,18 @@ function AppContent() {
   const animationsEnabled = useGameStore((state) => state.ui.animationsEnabled);
   const { pendingFeedback, clearPendingFeedback } = useFeedbackPrompts();
 
-  if (isLoading) {
+  // Track Zustand persist hydration separately so we never flash the IntroScreen
+  // before the server-backed game store has finished loading saved progress.
+  const [hasHydrated, setHasHydrated] = useState(useGameStore.persist.hasHydrated());
+  useEffect(() => {
+    if (hasHydrated) return;
+    const unsub = useGameStore.persist.onFinishHydration(() => setHasHydrated(true));
+    // In case hydration already finished between the initial useState and this effect
+    if (useGameStore.persist.hasHydrated()) setHasHydrated(true);
+    return unsub;
+  }, [hasHydrated]);
+
+  if (isLoading || !hasHydrated) {
     return <LoadingScreen />;
   }
 

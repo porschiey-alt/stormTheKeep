@@ -937,7 +937,6 @@ export class CopilotBridge extends EventEmitter {
             const chunk = update as ACPAgentMessageChunk;
             if (chunk.content?.type === 'text') {
               const text = chunk.content.text;
-              console.log(`AGENT_MESSAGE_CHUNK: "${text.slice(0, 60)}..." (buffer: ${session.messageBuffer.length} chars)`);
               
               // Send chunks immediately as they arrive for natural streaming experience
               // Buffer them as well for conversation history
@@ -1010,9 +1009,9 @@ export class CopilotBridge extends EventEmitter {
             const errorUpdate = update as any;
             console.error(`Tool error: ${errorUpdate.error}`);
             
-            if (session.onChunkCallback) {
-              session.onChunkCallback(`\nTool error: ${errorUpdate.error}\n`);
-            }
+            // Don't stream tool errors into the agent's message buffer —
+            // they are already surfaced via the 'tool-error' event which
+            // the client renders as a separate chat bubble.
             
             this.emit('tool-error', {
               agentId: session.agentId,
@@ -1112,9 +1111,9 @@ export class CopilotBridge extends EventEmitter {
               const errorMessage = toolUpdate.rawOutput?.message || 'Tool execution failed';
               console.error(`Tool failed: ${errorMessage}`);
               
-              if (session.onChunkCallback) {
-                session.onChunkCallback(`\nTool failed: ${errorMessage}\n`);
-              }
+              // Don't stream tool failure text into the agent's message buffer —
+              // it is already surfaced via the 'tool-error' event which the client
+              // renders as a separate chat bubble.
               
               this.emit('tool-error', {
                 agentId: session.agentId,

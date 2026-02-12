@@ -85,6 +85,10 @@ export function markdownToAnsi(markdown: string): string {
     return `${color}${text}${ANSI.reset}`;
   });
 
+  // Tables - convert to formatted terminal tables
+  // Process BEFORE inline formatting so cells still contain raw markdown
+  result = processMarkdownTables(result);
+
   // Bold **text** or __text__
   result = result.replace(/\*\*([^*]+)\*\*/g, `${ANSI.bold}$1${ANSI.reset}`);
   result = result.replace(/__([^_]+)__/g, `${ANSI.bold}$1${ANSI.reset}`);
@@ -97,33 +101,30 @@ export function markdownToAnsi(markdown: string): string {
   result = result.replace(/~~([^~]+)~~/g, `${ANSI.strikethrough}$1${ANSI.reset}`);
 
   // Links [text](url) - show text in cyan with underline, url in dim
-  result = result.replace(/\[([^\]]+)\]\(([^)]+)\)/g, 
+  result = result.replace(/\[([^\]]+)\]\(([^)]+)\)/g,
     `${ANSI.cyan}${ANSI.underline}$1${ANSI.reset} ${ANSI.dim}($2)${ANSI.reset}`);
 
   // Horizontal rules --- or *** or ___
-  result = result.replace(/^(-{3,}|\*{3,}|_{3,})$/gm, (match) => 
+  result = result.replace(/^(-{3,}|\*{3,}|_{3,})$/gm, (match) =>
     `${ANSI.dim}${'─'.repeat(match.length)}${ANSI.reset}`);
 
   // Blockquotes > text
-  result = result.replace(/^>\s*(.*)$/gm, 
+  result = result.replace(/^>\s*(.*)$/gm,
     `${ANSI.dim}│${ANSI.reset} ${ANSI.italic}$1${ANSI.reset}`);
 
-  // Unordered lists - * + 
-  result = result.replace(/^(\s*)[-*+]\s+(.+)$/gm, 
+  // Unordered lists - * +
+  result = result.replace(/^(\s*)[-*+]\s+(.+)$/gm,
     `$1${ANSI.yellow}•${ANSI.reset} $2`);
 
   // Ordered lists 1. 2. etc.
-  result = result.replace(/^(\s*)(\d+)\.\s+(.+)$/gm, 
+  result = result.replace(/^(\s*)(\d+)\.\s+(.+)$/gm,
     `$1${ANSI.yellow}$2.${ANSI.reset} $3`);
 
   // Task lists - [ ] and - [x]
-  result = result.replace(/^(\s*)[-*+]\s+\[\s*\]\s+(.+)$/gm, 
+  result = result.replace(/^(\s*)[-*+]\s+\[\s*\]\s+(.+)$/gm,
     `$1${ANSI.dim}☐${ANSI.reset} $2`);
-  result = result.replace(/^(\s*)[-*+]\s+\[x\]\s+(.+)$/gim, 
+  result = result.replace(/^(\s*)[-*+]\s+\[x\]\s+(.+)$/gim,
     `$1${ANSI.green}☑${ANSI.reset} $2`);
-
-  // Tables - convert to formatted terminal tables
-  result = processMarkdownTables(result);
 
   // Restore inline code with styling
   inlineCodes.forEach((code, index) => {
@@ -139,6 +140,24 @@ export function markdownToAnsi(markdown: string): string {
     result = result.replace(`${PLACEHOLDER_PREFIX}CODEBLOCK${index}${PLACEHOLDER_SUFFIX}`, formatted);
   });
 
+  return result;
+}
+
+/**
+ * Apply inline markdown formatting (bold, italic, strikethrough) to text.
+ * Used within table cells so that formatting is applied before the table
+ * structure is assembled.
+ */
+function applyInlineFormatting(text: string): string {
+  let result = text;
+  // Bold **text** or __text__
+  result = result.replace(/\*\*([^*]+)\*\*/g, `${ANSI.bold}$1${ANSI.reset}`);
+  result = result.replace(/__([^_]+)__/g, `${ANSI.bold}$1${ANSI.reset}`);
+  // Italic *text* or _text_ (not inside words)
+  result = result.replace(/(?<!\w)\*([^*]+)\*(?!\w)/g, `${ANSI.italic}$1${ANSI.reset}`);
+  result = result.replace(/(?<!\w)_([^_]+)_(?!\w)/g, `${ANSI.italic}$1${ANSI.reset}`);
+  // Strikethrough ~~text~~
+  result = result.replace(/~~([^~]+)~~/g, `${ANSI.strikethrough}$1${ANSI.reset}`);
   return result;
 }
 
@@ -199,11 +218,11 @@ function formatTable(tableLines: string[]): string[] {
       continue; // Skip separator row
     }
 
-    // Parse cells
+    // Parse cells and apply inline markdown formatting (bold, italic, etc.)
     const cells = line
       .split('|')
       .slice(1, -1) // Remove empty first and last from split
-      .map(cell => cell.trim());
+      .map(cell => applyInlineFormatting(cell.trim()));
     
     rows.push(cells);
   }

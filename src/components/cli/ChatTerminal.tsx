@@ -132,8 +132,21 @@ export function ChatTerminal({
       {/* Message Area - fills available space */}
       <div
         ref={messageAreaRef}
-        className="flex-1 overflow-y-auto overflow-x-hidden p-4 chat-scrollbar"
+        className="flex-1 overflow-y-auto overflow-x-hidden p-4 chat-scrollbar relative"
       >
+        {/* Connecting overlay — shown while session initializes */}
+        {isConnected && !isSessionReady && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-stone-900/80">
+            <div className="flex flex-col items-center">
+              {agentConfig && (
+                <div className="text-4xl mb-3 animate-pulse">{agentConfig.emoji}</div>
+              )}
+              <div className="w-10 h-10 mb-3 border-2 border-yellow-400/30 border-t-yellow-400 rounded-full animate-spin" />
+              <span className="text-sm text-yellow-400">Connecting to agent…</span>
+            </div>
+          </div>
+        )}
+
         {/* Welcome message when no messages */}
         {messages.length === 0 && (
           <div className="flex items-center justify-center h-full">
@@ -160,15 +173,17 @@ export function ChatTerminal({
           </div>
         )}
 
-        {/* Messages */}
+        {/* Messages — skip agent bubbles with no visible content */}
         <AnimatePresence mode="popLayout">
-          {messages.map((msg) => (
-            <ChatMessage
-              key={msg.id}
-              message={msg}
-              agentId={activeAgent}
-            />
-          ))}
+          {messages
+            .filter((msg) => msg.type !== 'agent' || msg.content.trim().length > 0)
+            .map((msg) => (
+              <ChatMessage
+                key={msg.id}
+                message={msg}
+                agentId={activeAgent}
+              />
+            ))}
         </AnimatePresence>
 
         {/* Processing indicator with shimmer animation */}
@@ -199,10 +214,19 @@ export function ChatTerminal({
                     {currentThought || 'Thinking...'}
                   </span>
                 </div>
-                {/* Tool call history bullets */}
+                {/* Tool call history bullets (condensed when > 5) */}
                 {toolCallHistory.length > 0 && (
                   <div className="mt-1 ml-5 space-y-0.5">
-                    {toolCallHistory.map((tool, idx) => (
+                    {toolCallHistory.length > 5 && (
+                      <div className="text-xs text-parchment-500/60 flex items-start gap-1.5 italic">
+                        <span className="mt-px">📋</span>
+                        <span>{toolCallHistory.length - 5} previous tool actions…</span>
+                      </div>
+                    )}
+                    {(toolCallHistory.length > 5
+                      ? toolCallHistory.slice(-5)
+                      : toolCallHistory
+                    ).map((tool, idx) => (
                       <div
                         key={tool.callId ?? idx}
                         className="text-xs text-parchment-500/80 flex items-start gap-1.5"
@@ -222,12 +246,14 @@ export function ChatTerminal({
         )}
       </div>
 
-      {/* Input Area - disabled when not connected, processing, or session not ready */}
+      {/* Input Area - disabled when not connected or session not ready; shows Stop button while processing */}
       <ChatInput
         onSubmit={onInput}
-        disabled={!isConnected || isProcessing || !isSessionReady}
+        disabled={!isConnected || !isSessionReady}
         placeholder={!isSessionReady ? 'Initializing session...' : undefined}
         agentName={agentConfig?.name}
+        isProcessing={isProcessing}
+        onCancel={onCancel}
       />
     </div>
   );

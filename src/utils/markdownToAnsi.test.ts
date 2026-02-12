@@ -283,6 +283,31 @@ describe('markdownToAnsi', () => {
       expect(result).toContain(ANSI.bold);
       expect(result).toContain('Header');
     });
+
+    it('should render **bold** text inside table cells', () => {
+      const table = `| Feature | Status |
+|---------|--------|
+| Alpha   | **Yes** |`;
+      const result = markdownToAnsi(table);
+      // The bold ANSI code should appear for the cell content "Yes"
+      expect(result).toContain(`${ANSI.bold}Yes${ANSI.reset}`);
+    });
+
+    it('should render *italic* text inside table cells', () => {
+      const table = `| Col |
+|-----|
+| *wow* |`;
+      const result = markdownToAnsi(table);
+      expect(result).toContain(`${ANSI.italic}wow${ANSI.reset}`);
+    });
+
+    it('should render ~~strikethrough~~ text inside table cells', () => {
+      const table = `| Col |
+|-----|
+| ~~removed~~ |`;
+      const result = markdownToAnsi(table);
+      expect(result).toContain(`${ANSI.strikethrough}removed${ANSI.reset}`);
+    });
   });
 
   describe('complex content', () => {

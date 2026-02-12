@@ -267,6 +267,58 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
         </div>
       </div>
 
+      {/* Actions */}
+      {!isCompleted && (
+        <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-stone-700">
+          {!isStarted ? (
+            <FTUEGlow enabled={ftue.hasClickedFirstQuest && !ftue.hasStartedFirstQuest}>
+              <button
+                onClick={handleStartQuest}
+                className="fantasy-button-arcane flex items-center gap-2"
+              >
+                <Play size={16} />
+                Start Quest
+              </button>
+            </FTUEGlow>
+          ) : (
+            <>
+              <button
+                onClick={handleVerifyQuest}
+                disabled={verifying || hasIncompleteChatObjectives}
+                className="fantasy-button-arcane flex items-center gap-2"
+              >
+                {verifying ? (
+                  <RefreshCw size={16} className="animate-spin" />
+                ) : (
+                  <CheckCircle size={16} />
+                )}
+                {hasIncompleteChatObjectives
+                  ? '💬 Complete chat objectives first'
+                  : verifying
+                    ? 'Verifying...'
+                    : quest.verification.type === 'manual'
+                      ? 'Mark as Done'
+                      : quest.verification.type === 'chat'
+                        ? 'Auto-completes via chat'
+                        : 'Verify & Complete'}
+              </button>
+              {hasIncompleteChatObjectives && (
+                <span className="text-xs text-amber-400 flex items-center gap-1">
+                  <span>💬</span>
+                  Chat with the agent to complete highlighted objectives
+                </span>
+              )}
+              {!hasIncompleteChatObjectives && quest.verification.type !== 'manual' && quest.verification.type !== 'chat' && (
+                <span className="text-xs text-parchment-500 flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                  Auto-verification
+                </span>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {/* Objectives */}
       <div>
         <h4 className="text-sm font-medieval text-arcane-400 mb-3">Objectives</h4>
@@ -279,8 +331,8 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
                 key={objective.id}
                 className={`
                   flex items-start gap-3 p-3 rounded
-                  ${objComplete 
-                    ? 'bg-green-900/20 border border-green-800/30' 
+                  ${objComplete
+                    ? 'bg-green-900/20 border border-green-800/30'
                     : 'bg-stone-800/30 border border-stone-700/30'}
                 `}
               >
@@ -289,8 +341,8 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
                   disabled={objComplete || isCompleted}
                   className={`
                     w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5
-                    ${objComplete 
-                      ? 'bg-green-600 text-white' 
+                    ${objComplete
+                      ? 'bg-green-600 text-white'
                       : 'bg-stone-600 text-stone-400 hover:bg-royal-600 hover:text-white'}
                     transition-colors
                   `}
@@ -368,58 +420,6 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
                 </button>
               )}
             </div>
-          )}
-        </div>
-      )}
-
-      {/* Actions */}
-      {!isCompleted && (
-        <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-stone-700">
-          {!isStarted ? (
-            <FTUEGlow enabled={ftue.hasClickedFirstQuest && !ftue.hasStartedFirstQuest}>
-              <button
-                onClick={handleStartQuest}
-                className="fantasy-button-arcane flex items-center gap-2"
-              >
-                <Play size={16} />
-                Start Quest
-              </button>
-            </FTUEGlow>
-          ) : (
-            <>
-              <button
-                onClick={handleVerifyQuest}
-                disabled={verifying || hasIncompleteChatObjectives}
-                className="fantasy-button-arcane flex items-center gap-2"
-              >
-                {verifying ? (
-                  <RefreshCw size={16} className="animate-spin" />
-                ) : (
-                  <CheckCircle size={16} />
-                )}
-                {hasIncompleteChatObjectives
-                  ? '💬 Complete chat objectives first'
-                  : verifying
-                    ? 'Verifying...'
-                    : quest.verification.type === 'manual'
-                      ? 'Mark as Done'
-                      : quest.verification.type === 'chat'
-                        ? 'Auto-completes via chat'
-                        : 'Verify & Complete'}
-              </button>
-              {hasIncompleteChatObjectives && (
-                <span className="text-xs text-amber-400 flex items-center gap-1">
-                  <span>💬</span>
-                  Chat with the agent to complete highlighted objectives
-                </span>
-              )}
-              {!hasIncompleteChatObjectives && quest.verification.type !== 'manual' && quest.verification.type !== 'chat' && (
-                <span className="text-xs text-parchment-500 flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
-                  Auto-verification
-                </span>
-              )}
-            </>
           )}
         </div>
       )}
