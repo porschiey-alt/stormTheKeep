@@ -413,3 +413,26 @@ This document tracks architectural and design decisions for the Storm the Keep p
 - `example-config/quests/lorekeeper/02-research.json` — `obj-ask-question` changed from `manual` to `chat` type (user must ask an explanatory question)
 - `example-config/quests/lorekeeper/03-rpi-mastery.json` — `obj-plan` and `obj-reflect` changed from `manual` to `chat` type (user must discuss planning and R.P.I. process)
 - `example-config/quests/blacksmith/01-setup.json` — Added new `obj-meet-blacksmith` objective with `chat` type (user introduces themselves to the Blacksmith)
+
+### Non-Sequential Quest Selection & Active Quest Tracking (2026-02-12)
+
+**Decision:** Players can select quests in any order within an unlocked agent. The Quest Log sidebar tracks the active quest using `questState.current` from the game store, and shows a "Select your first quest!" prompt when no quest has been started. Only one quest can be active at a time — switching to a new quest resets the previous quest's progress as if it had never been started.
+
+**Rationale:**
+- Sequential quest enforcement was unnecessarily restrictive — players should explore quests in their preferred order
+- The Quest Log sidebar was incorrectly showing the first available uncompleted quest as "active" regardless of which quest the player actually started/selected
+- When no quest was started for an agent, the sidebar misleadingly showed the first quest as active
+- Only one quest should be in progress at a time; switching quests resets the previous one to prevent stale partial progress
+
+**Implementation:**
+- `QuestSidebar.tsx` — Active quest is now determined by `questState.current` matching one of the agent's quests, not by finding the first available uncompleted quest
+- `QuestSidebar.tsx` — When no quest has been started for the agent (`questState.progress` has no entries for any of the agent's quests), shows "Select your first quest!" with `animate-pulse-glow` animation
+- `QuestDetailPanel.tsx` — Status display now shows "⚡ Active" for the current quest
+- `gameStore.ts` — `startQuest()` and `setCurrentQuest()` now delete the previous active quest's progress entry (if not completed) before setting the new current quest
+- Agent unlock threshold set at 75% of previous agent's quests completed
+
+**Affected Files:**
+- `src/components/quest/QuestSidebar.tsx` — Active quest logic, pulse-glow prompt
+- `src/components/quest/QuestDetailPanel.tsx` — Status display
+- `src/stores/gameStore.ts` — `startQuest()` and `setCurrentQuest()` reset previous quest progress
+- `src/hooks/useQuest.ts` — `isQuestAvailable()` no longer enforces sequential order

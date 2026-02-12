@@ -57,6 +57,7 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
 
   const progress = questState.progress[quest.id];
   const isStarted = !!progress;
+  const isCurrentQuest = questState.current === quest.id;
 
   // Check if quest has incomplete non-optional chat-type objectives
   const hasIncompleteChatObjectives = quest.objectives.some(obj => {
@@ -238,9 +239,9 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
         <div>
           <p className="text-xs text-parchment-500">Status</p>
           <p className={`text-sm font-medieval ${
-            isCompleted ? 'text-green-400' : isStarted ? 'text-royal-400' : 'text-parchment-400'
+            isCompleted ? 'text-green-400' : isCurrentQuest ? 'text-arcane-400' : isStarted ? 'text-royal-400' : 'text-parchment-400'
           }`}>
-            {isCompleted ? 'Completed' : isStarted ? 'In Progress' : 'Not Started'}
+            {isCompleted ? 'Completed' : isCurrentQuest ? '⚡ Active' : isStarted ? 'In Progress' : 'Not Started'}
           </p>
         </div>
       </div>
@@ -352,7 +353,7 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
 
       {/* Actions */}
       {!isCompleted && (
-        <div className="flex items-center gap-3 pt-4 border-t border-stone-700">
+        <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-stone-700">
           {!isStarted ? (
             <button
               onClick={handleStartQuest}

@@ -40,18 +40,9 @@ export function useQuest() {
       return false;
     }
 
-    // Check if previous quests for this agent are complete
-    const agentQuests = getQuestsByAgent(quest.agent);
-    const questIndex = agentQuests.findIndex((q: Quest) => q.id === questId);
-    
-    for (let i = 0; i < questIndex; i++) {
-      if (!questState.completed.includes(agentQuests[i].id)) {
-        return false;
-      }
-    }
-
+    // Any quest for an unlocked agent is available (no sequential requirement)
     return true;
-  }, [party.unlockedAgents, questState.completed, getQuestById, getQuestsByAgent]);
+  }, [party.unlockedAgents, getQuestById]);
 
   // Check if a quest is completed
   const isQuestCompleted = useCallback((questId: string): boolean => {
@@ -79,9 +70,9 @@ export function useQuest() {
       questState.completed.includes(q.id) || q.id === justCompletedQuestId
     ).length;
     
-    // Unlock when all quests for this agent are complete (100% progress)
-    // This ensures agents unlock even if they have fewer quests than questsPerAgent
-    if (agentQuests.length > 0 && completedCount >= agentQuests.length) {
+    // Unlock when 75% of quests for this agent are complete
+    const unlockThreshold = Math.ceil(agentQuests.length * 0.75);
+    if (agentQuests.length > 0 && completedCount >= unlockThreshold) {
       const currentIndex = AGENT_UNLOCK_ORDER.indexOf(completedAgentId);
       const nextAgentId = AGENT_UNLOCK_ORDER[currentIndex + 1];
       
@@ -242,14 +233,15 @@ export function useQuest() {
         continue;
       }
       
-      // Check if all quests for the current agent are complete
+      // Check if 75% of quests for the current agent are complete
       const agentQuests = getQuestsByAgent(currentAgentId);
       const completedCount = agentQuests.filter((q: Quest) =>
         questState.completed.includes(q.id)
       ).length;
+      const unlockThreshold = Math.ceil(agentQuests.length * 0.75);
       
-      if (agentQuests.length > 0 && completedCount >= agentQuests.length) {
-        // This agent's quests are all complete, unlock the next agent
+      if (agentQuests.length > 0 && completedCount >= unlockThreshold) {
+        // 75% of quests complete, unlock the next agent
         unlockAgent(nextAgentId);
         const agent = getAgent(nextAgentId);
         

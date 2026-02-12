@@ -161,12 +161,23 @@ export const useGameStore = create<GameStore>()(
       })),
       
       // Quest actions
-      setCurrentQuest: (questId) => set((state) => ({
-        quests: {
-          ...state.quests,
-          current: questId,
-        },
-      })),
+      setCurrentQuest: (questId) => set((state) => {
+        const previousQuestId = state.quests.current;
+        const newProgress = { ...state.quests.progress };
+
+        // Reset progress of the previous active quest (as if never started)
+        if (previousQuestId && previousQuestId !== questId && !state.quests.completed.includes(previousQuestId)) {
+          delete newProgress[previousQuestId];
+        }
+
+        return {
+          quests: {
+            ...state.quests,
+            current: questId,
+            progress: newProgress,
+          },
+        };
+      }),
       
       setAvailableQuests: (questIds) => set((state) => ({
         quests: {
@@ -185,19 +196,27 @@ export const useGameStore = create<GameStore>()(
           },
         });
 
+        const previousQuestId = state.quests.current;
+        const newProgress = { ...state.quests.progress };
+
+        // Reset progress of the previous active quest (as if never started)
+        if (previousQuestId && previousQuestId !== questId && !state.quests.completed.includes(previousQuestId)) {
+          delete newProgress[previousQuestId];
+        }
+
+        // Set progress for the new quest
+        newProgress[questId] = {
+          questId,
+          startedAt: new Date(),
+          objectiveProgress: {},
+          attempts: (state.quests.progress[questId]?.attempts || 0) + 1,
+        };
+
         return {
           quests: {
             ...state.quests,
             current: questId,
-            progress: {
-              ...state.quests.progress,
-              [questId]: {
-                questId,
-                startedAt: new Date(),
-                objectiveProgress: {},
-                attempts: (state.quests.progress[questId]?.attempts || 0) + 1,
-              },
-            },
+            progress: newProgress,
           },
         };
       }),

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronRight, CheckCircle, Circle, Lock, Scroll } from 'lucide-react';
+import { X, ChevronRight, CheckCircle, Circle, Lock, Scroll, Sparkles } from 'lucide-react';
 import { useQuest } from '@/hooks/useQuest';
 import type { Quest } from '@/types/quest';
 import QuestDetailPanel from './QuestDetailPanel';
@@ -11,14 +11,15 @@ interface QuestSidebarProps {
 
 export default function QuestSidebar({ quests }: QuestSidebarProps) {
   const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
-  const { isQuestAvailable, isQuestCompleted } = useQuest();
+  const { questState, isQuestAvailable, isQuestCompleted } = useQuest();
 
-  // Find active quest (started but not completed)
-  const activeQuest = quests.find(q => {
-    const available = isQuestAvailable(q.id);
-    const completed = isQuestCompleted(q.id);
-    return available && !completed;
-  });
+  // Find active quest by checking questState.current against this agent's quests
+  const activeQuest = questState.current
+    ? quests.find(q => q.id === questState.current && !isQuestCompleted(q.id))
+    : null;
+
+  // Check if any quest for this agent has been started (has progress)
+  const hasStartedAnyQuest = quests.some(q => !!questState.progress[q.id]);
 
   const handleQuestClick = (quest: Quest) => {
     const available = isQuestAvailable(quest.id);
@@ -37,31 +38,45 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
             Quest Log
           </h3>
 
-          {/* Active Quest */}
-          {activeQuest && (
-            <div className="mb-4">
-              <p className="text-xs text-parchment-500 mb-2">Active Quest</p>
-              <button
-                onClick={() => handleQuestClick(activeQuest)}
-                className="w-full fantasy-panel p-3 hover:bg-stone-700/50 transition-colors text-left"
-              >
-                <div className="flex items-start gap-2">
-                  <div className="w-8 h-8 rounded-full bg-royal-800/50 flex items-center justify-center flex-shrink-0">
-                    <Scroll size={16} className="text-royal-400" />
+          {/* Active Quest or Prompt */}
+          <div className="mb-4">
+            {activeQuest ? (
+              <>
+                <p className="text-xs text-parchment-500 mb-2">Active Quest</p>
+                <button
+                  onClick={() => handleQuestClick(activeQuest)}
+                  className="w-full fantasy-panel p-3 hover:bg-stone-700/50 transition-colors text-left"
+                >
+                  <div className="flex items-start gap-2">
+                    <div className="w-8 h-8 rounded-full bg-royal-800/50 flex items-center justify-center flex-shrink-0">
+                      <Scroll size={16} className="text-royal-400" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medieval text-sm text-parchment-200 mb-1">
+                        {activeQuest.title}
+                      </p>
+                      <p className="text-xs text-parchment-500 line-clamp-2">
+                        {activeQuest.description}
+                      </p>
+                    </div>
+                    <ChevronRight size={16} className="text-parchment-400 flex-shrink-0" />
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medieval text-sm text-parchment-200 mb-1">
-                      {activeQuest.title}
-                    </p>
-                    <p className="text-xs text-parchment-500 line-clamp-2">
-                      {activeQuest.description}
+                </button>
+              </>
+            ) : !hasStartedAnyQuest ? (
+              <>
+                <p className="text-xs text-parchment-500 mb-2">Active Quest</p>
+                <div className="w-full fantasy-panel p-3 animate-pulse-glow">
+                  <div className="flex items-center gap-2">
+                    <Sparkles size={16} className="text-arcane-400" />
+                    <p className="font-medieval text-sm text-arcane-400">
+                      Select your first quest!
                     </p>
                   </div>
-                  <ChevronRight size={16} className="text-parchment-400 flex-shrink-0" />
                 </div>
-              </button>
-            </div>
-          )}
+              </>
+            ) : null}
+          </div>
 
           {/* All Quests */}
           <div>

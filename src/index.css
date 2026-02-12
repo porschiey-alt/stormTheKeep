@@ -183,8 +183,8 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: var(--shadow-inner-glow); }
-  50% { box-shadow: var(--shadow-glow); }
+  0%, 100% { box-shadow: 0 0 8px rgba(59, 130, 246, 0.15), inset 0 0 8px rgba(59, 130, 246, 0.1); }
+  50% { box-shadow: 0 0 24px rgba(59, 130, 246, 0.5), inset 0 0 16px rgba(59, 130, 246, 0.3); }
 }
 
 @keyframes shimmer {
