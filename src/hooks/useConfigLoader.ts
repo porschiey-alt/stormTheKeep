@@ -177,11 +177,15 @@ export function useConfigLoader() {
               throw new Error(
                 'GitHub Copilot CLI is not available.\n\n' +
                 'Storm the Keep requires GitHub Copilot CLI to be installed and authenticated.\n\n' +
-                'Please ensure:\n' +
-                '1. GitHub Copilot CLI is installed (run: npm install -g @githubnext/github-copilot-cli)\n' +
-                '2. You are authenticated (run: copilot auth)\n' +
-                '3. The "copilot" command is accessible in your PATH\n\n' +
-                'After installing, restart the Storm the Keep server.'
+                'To install GitHub Copilot CLI:\n' +
+                '  • Windows: winget install GitHub.Copilot\n' +
+                '  • macOS: brew install github-copilot-cli\n' +
+                '  • Other: npm install -g @githubnext/github-copilot-cli\n\n' +
+                'After installing:\n' +
+                '  1. Launch Copilot CLI in a new terminal by running: copilot\n' +
+                '  2. Authenticate using the /login command within the CLI\n' +
+                '  3. Restart the Storm the Keep server\n\n' +
+                'For more information, visit: https://docs.github.com/en/copilot/using-github-copilot/using-github-copilot-in-the-command-line'
               );
             }
             
@@ -190,10 +194,16 @@ export function useConfigLoader() {
               throw new Error(
                 'GitHub Copilot CLI is installed but failed to start an ACP session.\n\n' +
                 'This could mean:\n' +
-                '1. Your Copilot CLI authentication has expired (run: copilot auth)\n' +
-                '2. There is a network issue connecting to GitHub\n' +
-                '3. The Copilot CLI process crashed during startup\n\n' +
-                'Please check the server logs for more details and restart the server.'
+                '1. Your Copilot CLI is not installed correctly\n' +
+                '   → Try reinstalling:\n' +
+                '     • Windows: winget install GitHub.Copilot\n' +
+                '     • macOS: brew install github-copilot-cli\n' +
+                '     • Other: npm install -g @githubnext/github-copilot-cli\n' +
+                '2. Your Copilot CLI authentication has expired\n' +
+                '   → Run `copilot` in your terminal and use the /login command\n' +
+                '3. There is a network issue connecting to GitHub\n' +
+                '   → Check your internet connection and firewall settings\n\n' +
+                'Please check the server logs for more details and restart the server after fixing the issue.'
               );
             }
           } else {

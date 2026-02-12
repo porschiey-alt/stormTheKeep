@@ -382,10 +382,21 @@ export class CopilotBridge extends EventEmitter {
         stdoutData += data.toString();
         console.log(`   stdout: ${data.toString().trim()}`);
         
+        // Check for installation prompts - these indicate Copilot CLI is NOT installed
+        const output = data.toString();
+        if (output.includes('Install GitHub Copilot CLI') || 
+            output.includes('Cannot find GitHub Copilot CLI')) {
+          console.log('   Detected installation prompt - Copilot CLI is not installed');
+          resolveOnce(false, 'installation prompt detected - CLI not installed');
+          return;
+        }
+        
         // If we get valid version output, we can resolve immediately as available
         // This handles the case where stdout arrives before close event
-        const output = stdoutData.toLowerCase();
-        if (output.includes('copilot') || output.includes('version')) {
+        const outputLower = stdoutData.toLowerCase();
+        // Only consider it valid if it has version-like output (numbers, dots)
+        if ((outputLower.includes('copilot') || outputLower.includes('version')) && 
+            /\d+\.\d+/.test(stdoutData)) {
           resolveOnce(true, 'ACP mode with permissions - version detected');
         }
       });
@@ -401,13 +412,21 @@ export class CopilotBridge extends EventEmitter {
       });
 
       check.on('close', (code, signal) => {
-        const hasOutput = stdoutData.length > 0;
-        if (code === 0 || hasOutput) {
+        // Check again for installation prompts in collected output
+        if (stdoutData.includes('Install GitHub Copilot CLI') || 
+            stdoutData.includes('Cannot find GitHub Copilot CLI')) {
+          resolveOnce(false, 'installation prompt detected - CLI not installed');
+          return;
+        }
+        
+        const hasValidOutput = stdoutData.length > 0 && /\d+\.\d+/.test(stdoutData);
+        if (code === 0 && hasValidOutput) {
           resolveOnce(true, 'ACP mode with permissions');
         } else {
           let reason = `exit code: ${code}`;
           if (signal) reason += `, signal: ${signal}`;
           if (stderrData) reason += `, stderr: ${stderrData.trim()}`;
+          if (!hasValidOutput && stdoutData) reason += `, invalid stdout: ${stdoutData.slice(0, 100)}`;
           resolveOnce(false, reason);
         }
       });
@@ -416,10 +435,19 @@ export class CopilotBridge extends EventEmitter {
       setTimeout(() => {
         if (resolved) return;
         
-        // Even on timeout, check if we got valid stdout data
+        // Check for installation prompts in collected output
+        if (stdoutData.includes('Install GitHub Copilot CLI') || 
+            stdoutData.includes('Cannot find GitHub Copilot CLI')) {
+          check.kill();
+          resolveOnce(false, 'installation prompt detected - CLI not installed');
+          return;
+        }
+        
+        // Even on timeout, check if we got valid version output
         if (stdoutData.length > 0) {
           const output = stdoutData.toLowerCase();
-          if (output.includes('copilot') || output.includes('version') || output.includes('github')) {
+          if ((output.includes('copilot') || output.includes('version') || output.includes('github')) && 
+              /\d+\.\d+/.test(stdoutData)) {
             resolveOnce(true, 'ACP mode with permissions - detected from partial output');
             return;
           }
@@ -692,10 +720,47 @@ export class CopilotBridge extends EventEmitter {
     }
 
     session.process = copilotProcess;
+    
+    // Create a flag to handle early detection of installation prompts
+    let installationPromptDetected = false;
+    
+    // Monitor stdout for installation prompts before ACP parsing
+    const stdoutListener = (data: Buffer) => {
+      if (installationPromptDetected) return; // Prevent duplicate processing
+      
+      const text = data.toString();
+      
+      // Detect installation prompts early
+      if (text.includes('Install GitHub Copilot CLI') || 
+          text.includes('Cannot find GitHub Copilot CLI')) {
+        console.error('GitHub Copilot CLI is not installed - detected installation prompt');
+        installationPromptDetected = true;
+        copilotProcess.stdout.removeListener('data', stdoutListener); // Remove listener to prevent duplicates
+        copilotProcess.kill();
+      }
+    };
+    
+    copilotProcess.stdout.on('data', stdoutListener);
 
     const output = Writable.toWeb(copilotProcess.stdin) as WritableStream<Uint8Array>;
     const input = Readable.toWeb(copilotProcess.stdout) as ReadableStream<Uint8Array>;
-    const stream = acp.ndJsonStream(output, input);
+    
+    // Check if installation prompt was detected before creating stream
+    if (installationPromptDetected) {
+      throw new Error('Copilot CLI not installed - installation prompt detected');
+    }
+    
+    let stream;
+    try {
+      stream = acp.ndJsonStream(output, input);
+    } catch (error) {
+      copilotProcess.kill();
+      console.error('Failed to create ACP stream:', error);
+      if (installationPromptDetected) {
+        throw new Error('Copilot CLI not installed');
+      }
+      throw error;
+    }
 
     // Handle stderr - capture tool errors without interrupting terminal display
     // These are non-fatal errors (like ripgrep file not found) that Copilot handles internally
@@ -1016,69 +1081,99 @@ export class CopilotBridge extends EventEmitter {
 
     const connection = new acp.ClientSideConnection((_agent) => client, stream);
 
-    await connection.initialize({
-      protocolVersion: acp.PROTOCOL_VERSION,
-      clientCapabilities: {},
-    });
+    try {
+      await connection.initialize({
+        protocolVersion: acp.PROTOCOL_VERSION,
+        clientCapabilities: {},
+      });
 
-    const sessionResult = await connection.newSession({
-      cwd: this.workingDirectory,
-      mcpServers: [],
-    });
+      const sessionResult = await connection.newSession({
+        cwd: this.workingDirectory,
+        mcpServers: [],
+      });
 
-    session.connection = connection;
-    session.sessionId = sessionResult.sessionId;
+      session.connection = connection;
+      session.sessionId = sessionResult.sessionId;
 
-    // Select the model for this session
-    // The Copilot CLI may default to a model that the backend no longer supports,
-    // so we explicitly set a known working model after session creation.
-    const modelState = (sessionResult as any).models;
-    if (modelState) {
-      const availableModels: Array<{ modelId: string; name: string }> = modelState.availableModels || [];
-      const currentModel = modelState.currentModelId;
-      console.log(`ACP session ${session.agentId} - default model: ${currentModel}, available: ${availableModels.map(m => m.modelId).join(', ')}`);
+      // Select the model for this session
+      // The Copilot CLI may default to a model that the backend no longer supports,
+      // so we explicitly set a known working model after session creation.
+      const modelState = (sessionResult as any).models;
+      if (modelState) {
+        const availableModels: Array<{ modelId: string; name: string }> = modelState.availableModels || [];
+        const currentModel = modelState.currentModelId;
+        console.log(`ACP session ${session.agentId} - default model: ${currentModel}, available: ${availableModels.map(m => m.modelId).join(', ')}`);
 
-      // Determine desired model: env var override > preferred model list > current default
-      const desiredModel = process.env.COPILOT_MODEL;
-      // Preferred models: find the latest Claude Opus version available, then fall back to others
-      // Sort available claude-opus models by version descending to pick the latest
-      const claudeOpusModels = availableModels
-        .filter(m => m.modelId.startsWith('claude-opus'))
-        .map(m => m.modelId)
-        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-      const preferredModels = [...claudeOpusModels, 'gpt-4.1', 'gpt-5-mini'];
-      const availableIds = new Set(availableModels.map(m => m.modelId));
+        // Determine desired model: env var override > preferred model list > current default
+        const desiredModel = process.env.COPILOT_MODEL;
+        // Preferred models: find the latest Claude Opus version available, then fall back to others
+        // Sort available claude-opus models by version descending to pick the latest
+        const claudeOpusModels = availableModels
+          .filter(m => m.modelId.startsWith('claude-opus'))
+          .map(m => m.modelId)
+          .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+        const preferredModels = [...claudeOpusModels, 'gpt-4.1', 'gpt-5-mini'];
+        const availableIds = new Set(availableModels.map(m => m.modelId));
 
-      let targetModel: string | null = null;
-      if (desiredModel && availableIds.has(desiredModel)) {
-        targetModel = desiredModel;
-      } else if (desiredModel) {
-        console.warn(`COPILOT_MODEL="${desiredModel}" is not in the available models list. Falling back to preferred model.`);
-      }
-
-      if (!targetModel) {
-        targetModel = preferredModels.find(m => availableIds.has(m)) || null;
-      }
-
-      if (targetModel && targetModel !== currentModel) {
-        try {
-          await connection.unstable_setSessionModel({
-            sessionId: session.sessionId!,
-            modelId: targetModel,
-          });
-          console.log(`ACP session ${session.agentId} - model switched: ${currentModel} → ${targetModel}`);
-        } catch (modelError) {
-          console.error(`Failed to set model to ${targetModel} for ${session.agentId}:`, modelError);
-          console.log(`Continuing with default model: ${currentModel}`);
+        let targetModel: string | null = null;
+        if (desiredModel && availableIds.has(desiredModel)) {
+          targetModel = desiredModel;
+        } else if (desiredModel) {
+          console.warn(`COPILOT_MODEL="${desiredModel}" is not in the available models list. Falling back to preferred model.`);
         }
-      } else if (targetModel) {
-        console.log(`ACP session ${session.agentId} - already using preferred model: ${currentModel}`);
-      } else {
-        console.log(`ACP session ${session.agentId} - no preferred model available, using default: ${currentModel}`);
-      }
-    }
 
-    console.log(`ACP session created for agent: ${session.agentId} (with permission support)`);
+        if (!targetModel) {
+          targetModel = preferredModels.find(m => availableIds.has(m)) || null;
+        }
+
+        if (targetModel && targetModel !== currentModel) {
+          try {
+            await connection.unstable_setSessionModel({
+              sessionId: session.sessionId!,
+              modelId: targetModel,
+            });
+            console.log(`ACP session ${session.agentId} - model switched: ${currentModel} → ${targetModel}`);
+          } catch (modelError) {
+            console.error(`Failed to set model to ${targetModel} for ${session.agentId}:`, modelError);
+            console.log(`Continuing with default model: ${currentModel}`);
+          }
+        } else if (targetModel) {
+          console.log(`ACP session ${session.agentId} - already using preferred model: ${currentModel}`);
+        } else {
+          console.log(`ACP session ${session.agentId} - no preferred model available, using default: ${currentModel}`);
+        }
+      }
+
+      console.log(`ACP session created for agent: ${session.agentId} (with permission support)`);
+    } catch (error) {
+      // Clean up the process on error
+      copilotProcess.kill();
+      session.process = null;
+      session.connection = null;
+      session.sessionId = null;
+      
+      console.error(`Failed to initialize ACP connection for ${session.agentId}:`, error);
+      
+      // Check if this indicates Copilot CLI is not properly installed
+      const isCopilotNotInstalled = installationPromptDetected || 
+        (error instanceof Error && (
+          error.message.includes('installation prompt') ||
+          error.message.includes('Copilot CLI not installed')
+        ));
+      
+      const isJsonParseError = error instanceof SyntaxError || 
+        (error instanceof Error && (
+          error.message.includes('JSON') || 
+          error.message.includes('Unexpected token') ||
+          error.message.includes('not valid JSON')
+        ));
+      
+      if (isCopilotNotInstalled || isJsonParseError) {
+        throw new Error('Copilot CLI not installed or not responding properly');
+      }
+      
+      throw error;
+    }
 
     copilotProcess.on('exit', (code) => {
       console.log(`ACP process exited for agent: ${session.agentId} (code: ${code})`);
