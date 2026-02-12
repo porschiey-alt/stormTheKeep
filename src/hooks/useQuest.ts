@@ -7,8 +7,8 @@ import type { AgentId } from '@/types/agent';
 const AGENT_UNLOCK_ORDER: AgentId[] = ['lorekeeper', 'blacksmith', 'boredguy', 'protege', 'wizard'];
 
 export function useQuest() {
-  const { 
-    quests: questState, 
+  const {
+    quests: questState,
     party,
     startQuest: startQuestAction,
     completeQuest: completeQuestAction,
@@ -24,7 +24,6 @@ export function useQuest() {
     quests: allQuests,
     getQuestById,
     getQuestsByAgent,
-    getAgent,
   } = useConfigStore();
 
   // Get current quest
@@ -77,25 +76,12 @@ export function useQuest() {
       const nextAgentId = AGENT_UNLOCK_ORDER[currentIndex + 1];
       
       if (nextAgentId && !party.unlockedAgents.includes(nextAgentId)) {
+        // Just unlock — the CongratulationsModal in Layout detects
+        // the party.unlockedAgents change and shows the celebration UI.
         unlockAgent(nextAgentId);
-        const agent = getAgent(nextAgentId);
-        
-        openDialog({
-          type: 'agent',
-          title: 'New Party Member!',
-          message: agent.unlockMessage,
-          agentId: nextAgentId,
-          actions: [
-            {
-              label: 'Welcome to the Party!',
-              action: () => {},
-              variant: 'primary',
-            },
-          ],
-        });
       }
     }
-  }, [getQuestsByAgent, questState.completed, party.unlockedAgents, unlockAgent, getAgent, openDialog]);
+  }, [getQuestsByAgent, questState.completed, party.unlockedAgents, unlockAgent]);
 
   // Start a quest
   const startQuest = useCallback((questId: string) => {
@@ -164,20 +150,6 @@ export function useQuest() {
 
     // Check for agent unlock - pass the questId since state may not have updated yet
     checkAgentUnlock(quest.agent, questId);
-
-    // Show completion dialog
-    openDialog({
-      type: 'quest',
-      title: 'Quest Complete!',
-      message: quest.completionMessage,
-      actions: [
-        {
-          label: 'Continue',
-          action: () => {},
-          variant: 'primary',
-        },
-      ],
-    });
   }, [getQuestById, verifyQuest, completeQuestAction, addXP, addAgentXP, checkAgentUnlock, openDialog]);
 
   // Verify and complete an objective
@@ -241,29 +213,14 @@ export function useQuest() {
       const unlockThreshold = Math.ceil(agentQuests.length * 0.75);
       
       if (agentQuests.length > 0 && completedCount >= unlockThreshold) {
-        // 75% of quests complete, unlock the next agent
+        // Just unlock — the CongratulationsModal in Layout detects the change.
         unlockAgent(nextAgentId);
-        const agent = getAgent(nextAgentId);
-        
-        openDialog({
-          type: 'agent',
-          title: 'New Party Member!',
-          message: agent.unlockMessage,
-          agentId: nextAgentId,
-          actions: [
-            {
-              label: 'Welcome to the Party!',
-              action: () => {},
-              variant: 'primary',
-            },
-          ],
-        });
         
         // Only unlock one at a time, the next render will catch the next one
         break;
       }
     }
-  }, [party.unlockedAgents, getQuestsByAgent, questState.completed, unlockAgent, getAgent, openDialog]);
+  }, [party.unlockedAgents, getQuestsByAgent, questState.completed, unlockAgent]);
 
   // Run sync on mount to fix any missing unlocks from before bug fixes
   const hasSynced = useRef(false);

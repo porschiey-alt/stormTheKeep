@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Lock, ChevronRight, CheckCircle } from 'lucide-react';
@@ -9,20 +9,17 @@ import { useConfigStore } from '@/stores/configStore';
 import { useTheme } from '@/hooks/useTheme';
 import { getThemeMainArt, getThemeArtForAgent } from '@/art';
 import { AgentPortrait } from '@/components/party';
-import { FTUEGlow, CongratulationsModal } from '@/components/ftue';
+import { FTUEGlow } from '@/components/ftue';
 import type { AgentId } from '@/types/agent';
 
 export default function HubScreen() {
   useEffect(() => { document.title = 'Storm the Keep: Party'; }, []);
   const navigate = useNavigate();
-  const { party, ftue, markLorekeeperSeen, markSecondAgentUnlocked, completeFTUE } = useGameStore();
+  const { party, ftue, markLorekeeperSeen } = useGameStore();
   const { config } = useConfigStore();
   const { getAgentProgress } = useQuest();
   const { allAgents, getAgentLevel } = useParty();
   const { currentTheme } = useTheme();
-  
-  const [showCongrats, setShowCongrats] = useState(false);
-  const [congratsData, setCongratsData] = useState({ title: '', message: '' });
 
   const handleAgentClick = (agentId: AgentId) => {
     // Mark lorekeeper as seen when first clicked
@@ -37,32 +34,6 @@ export default function HubScreen() {
   
   // Determine which agent should glow for FTUE
   const secondAgent = allAgents.find(a => a.id !== 'lorekeeper' && a.isUnlocked);
-  
-  const handleCloseCongrats = () => {
-    setShowCongrats(false);
-    completeFTUE();
-  };
-  
-  // Check for newly unlocked agents to show congratulations
-  useEffect(() => {
-    const unlockedCount = party.unlockedAgents.length;
-    
-    // Show congrats when second agent is unlocked (blacksmith or any non-lorekeeper)
-    if (unlockedCount >= 2 && !ftue.hasUnlockedSecondAgent && !ftue.completedFTUE) {
-      const newAgent = allAgents.find(a => a.id !== 'lorekeeper' && a.isUnlocked);
-      if (newAgent) {
-        markSecondAgentUnlocked();
-        setCongratsData({
-          title: 'New Agent Unlocked!',
-          message: `Congratulations! ${newAgent.name} has joined your party. They're ready to help you on your journey!`,
-        });
-        setShowCongrats(true);
-      }
-    }
-    // Note: allAgents is from useParty() hook and changes based on unlocked state
-    // markSecondAgentUnlocked is a stable Zustand action and doesn't need to be in deps
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [party.unlockedAgents.length, ftue.hasUnlockedSecondAgent, ftue.completedFTUE]);
 
   return (
     <div className="space-y-8">
@@ -283,14 +254,6 @@ export default function HubScreen() {
           </div>
         </div>
       </motion.div>
-      
-      {/* Congratulations Modal */}
-      <CongratulationsModal
-        isOpen={showCongrats}
-        onClose={handleCloseCongrats}
-        title={congratsData.title}
-        message={congratsData.message}
-      />
     </div>
   );
 }

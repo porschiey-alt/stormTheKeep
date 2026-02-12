@@ -414,6 +414,19 @@ This document tracks architectural and design decisions for the Storm the Keep p
 - `example-config/quests/lorekeeper/03-rpi-mastery.json` — `obj-plan` and `obj-reflect` changed from `manual` to `chat` type (user must discuss planning and R.P.I. process)
 - `example-config/quests/blacksmith/01-setup.json` — Added new `obj-meet-blacksmith` objective with `chat` type (user introduces themselves to the Blacksmith)
 
+### Disable Quest Completion Pop-Up Dialog (2026-02-12)
+
+**Decision:** Remove the "Quest Complete!" pop-up dialog that appeared after every quest completion. The agent-unlock dialog remains.
+
+**Rationale:**
+- The quest completion dialog (`openDialog({ type: 'quest', ... })`) competed with the agent-unlock dialog (`openDialog({ type: 'agent', ... })`) when a quest completion also triggered an agent unlock
+- Only one dialog can be visible at a time; the quest completion dialog would overwrite or race with the agent-unlock dialog
+- The verification log panel already shows "All checks passed! Quest complete." inline, making the pop-up redundant
+- Removing the pop-up eliminates the competing-modal issue without losing user feedback
+
+**Affected Files:**
+- `src/hooks/useQuest.ts` — Removed `openDialog()` call from `completeQuest()` callback (lines 168-180)
+
 ### Non-Sequential Quest Selection & Active Quest Tracking (2026-02-12)
 
 **Decision:** Players can select quests in any order within an unlocked agent. The Quest Log sidebar tracks the active quest using `questState.current` from the game store, and shows a "Select your first quest!" prompt when no quest has been started. Only one quest can be active at a time — switching to a new quest resets the previous quest's progress as if it had never been started.

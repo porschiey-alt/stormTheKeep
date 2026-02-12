@@ -12,12 +12,18 @@ import type {
 import type { AgentId } from '@/types/agent';
 import type { QuestState } from '@/types/quest';
 
+interface FeedbackState {
+  firstQuestFeedbackShown: boolean;
+  lorekeeperThreeQuestsFeedbackShown: boolean;
+}
+
 interface GameStore {
   // State
   player: Player;
   party: PartyState;
   quests: QuestState;
   ui: UIState;
+  feedback: FeedbackState;
   ftue: FTUEState;
   hasCheckedCopilotLogin: boolean;
   
@@ -47,6 +53,10 @@ interface GameStore {
   setAgentNotification: (agentId: AgentId, hasNotification: boolean) => void;
   clearAgentNotification: (agentId: AgentId) => void;
   
+  // Feedback actions
+  markFirstQuestFeedbackShown: () => void;
+  markLorekeeperThreeQuestsFeedbackShown: () => void;
+  
   // FTUE actions
   markLorekeeperSeen: () => void;
   markFirstQuestClicked: () => void;
@@ -66,6 +76,11 @@ const initialQuestState: QuestState = {
   completed: [],
   current: null,
   progress: {},
+};
+
+const initialFeedbackState: FeedbackState = {
+  firstQuestFeedbackShown: false,
+  lorekeeperThreeQuestsFeedbackShown: false,
 };
 
 const initialPlayerState: Player = {
@@ -124,6 +139,7 @@ export const useGameStore = create<GameStore>()(
       party: initialPartyState,
       quests: initialQuestState,
       ui: initialUIState,
+      feedback: initialFeedbackState,
       ftue: initialFTUEState,
       hasCheckedCopilotLogin: false,
       
@@ -376,6 +392,21 @@ export const useGameStore = create<GameStore>()(
         },
       })),
       
+      // Feedback actions
+      markFirstQuestFeedbackShown: () => set((state) => ({
+        feedback: {
+          ...state.feedback,
+          firstQuestFeedbackShown: true,
+        },
+      })),
+      
+      markLorekeeperThreeQuestsFeedbackShown: () => set((state) => ({
+        feedback: {
+          ...state.feedback,
+          lorekeeperThreeQuestsFeedbackShown: true,
+        },
+      })),
+      
       // FTUE actions
       markLorekeeperSeen: () => set((state) => ({
         ftue: {
@@ -431,6 +462,7 @@ export const useGameStore = create<GameStore>()(
           party: initialPartyState,
           quests: initialQuestState,
           ui: { ...initialUIState, currentScreen: 'intro' },
+          feedback: initialFeedbackState,
           ftue: initialFTUEState,
           hasCheckedCopilotLogin: false,
         });
@@ -443,6 +475,7 @@ export const useGameStore = create<GameStore>()(
         player: state.player,
         party: state.party,
         quests: state.quests,
+        feedback: state.feedback,
         ftue: state.ftue,
         hasCheckedCopilotLogin: state.hasCheckedCopilotLogin,
         ui: {

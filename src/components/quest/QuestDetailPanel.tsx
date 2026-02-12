@@ -216,6 +216,20 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
 
   return (
     <div className="space-y-6">
+      {/* Feedback - Always shown at top */}
+      <div className="flex items-center justify-between p-4 bg-stone-800/30 rounded-lg border border-stone-700/30">
+        <span className="text-sm text-parchment-400">
+          {isCompleted ? 'How was this quest?' : 'How is this quest?'}
+        </span>
+        <FeedbackButton 
+          key={quest.id} 
+          context="quest" 
+          contextId={quest.id} 
+          contextName={quest.title}
+          label=""
+        />
+      </div>
+
       {/* Hero Banner */}
       <div
         className="relative rounded-lg overflow-hidden h-48 bg-cover bg-center"
@@ -492,14 +506,6 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* Feedback for completed quests */}
-      {isCompleted && (
-        <div className="flex items-center justify-between p-4 bg-stone-800/30 rounded-lg border border-stone-700/30">
-          <span className="text-sm text-parchment-400">How was this quest?</span>
-          <FeedbackButton key={quest.id} context="quest" contextId={quest.id} contextName={quest.title} />
-        </div>
-      )}
     </div>
   );
 }
