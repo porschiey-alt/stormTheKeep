@@ -115,13 +115,11 @@ export const createServerStorage = (): StateStorage => {
     
     removeItem: async (_name: string): Promise<void> => {
       try {
-        // Save an empty object to clear progress
+        // Use DELETE endpoint to explicitly reset progress.
+        // This bypasses the POST safeguard that blocks empty-state overwrites,
+        // ensuring intentional resets actually persist to disk.
         const response = await fetch('/api/progress', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({}),
+          method: 'DELETE',
         });
         
         if (!response.ok) {

@@ -51,6 +51,44 @@ This document tracks architectural and design decisions for the Storm the Keep p
 - Each agent has a separate session in the `sessions` map
 - Navigating between agent pages preserves sessions until page refresh
 
+### Progress Reset via DELETE Endpoint (2026-02-12)
+
+**Decision:** Add a dedicated `DELETE /api/progress` endpoint to handle explicit progress resets, bypassing the POST safeguard that prevents accidental empty-state overwrites.
+
+**Rationale:**
+- The `POST /api/progress` endpoint has a server-side safeguard that blocks saves when incoming data has no meaningful progress but existing data does — designed to prevent startup race conditions (HMR, Vite loading before Express, etc.)
+- This safeguard also silently blocked *intentional* resets from `resetProgress()`, because the reset state has `player.name=""`, `completed.length=0`, etc.
+- The server returned `{ success: true, skipped: true }` but the frontend never checked the `skipped` field, thinking the save succeeded
+- Result: progress file on disk retained old data, and on next page load, the old state was hydrated back — making resets non-functional
+
+**Implementation:**
+- `DELETE /api/progress` endpoint in `server/index.ts` — unconditionally writes `{}` to the progress file
+- `src/stores/gameStore.ts` `resetProgress()` — fires `fetch('/api/progress', { method: 'DELETE' })` before resetting in-memory state
+- `src/utils/serverStorage.ts` `removeItem()` — uses `DELETE` instead of `POST` with empty body
+
+**Affected Files:**
+- `server/index.ts` — New `DELETE /api/progress` endpoint
+- `src/stores/gameStore.ts` — `resetProgress()` calls DELETE endpoint
+- `src/utils/serverStorage.ts` — `removeItem()` uses DELETE method
+
+### Quest Inference Fallback for Chat Verification (2026-02-12)
+
+**Decision:** When `questState.current` is null, the server-side `resolveCurrentQuest()` infers the active quest by finding the first incomplete quest for the agent (sorted by `order`). Additionally, `completeObjective()` in the game store now sets `current` if it was null.
+
+**Rationale:**
+- `completeQuest()` sets `current` to `null` upon quest completion, but there's no automatic transition to the next quest
+- Users can reach a state where they're chatting about a quest's topic but `current` is null — either because they never clicked "Start Quest", or because the previous quest's completion cleared it
+- The chat verification flow (`resolveCurrentQuest` → `fetchQuestContext` → `fetchCurrentQuest`) requires `current` to be set, or else it returns null and verification never runs
+- This was the root cause of chat-type objectives never completing: the `[QuestContext] No active quest for lorekeeper` log message
+
+**Implementation:**
+- `server/utils/questContext.ts` — New `inferActiveQuestForAgent()` function: when `current` is null, finds the first incomplete quest for the agent by filtering all quests for that agent, sorting by `order`, skipping completed ones, and returning the first with partial progress or the next in sequence
+- `src/stores/gameStore.ts` — `completeObjective()` now uses `state.quests.current ?? questId` so that completing an objective also sets the quest as current if it wasn't already
+
+**Affected Files:**
+- `server/utils/questContext.ts` — Added `inferActiveQuestForAgent()`, modified `resolveCurrentQuest()` to use it as fallback
+- `src/stores/gameStore.ts` — `completeObjective()` sets `current` when null
+
 ---
 
 ## Navigation Structure
@@ -174,6 +212,46 @@ This document tracks architectural and design decisions for the Storm the Keep p
 - `server/services/copilotBridge.ts` - Added exception logic in `isPermissionAllowed()`
 
 **Note:** The blacksmith still cannot write arbitrary code files - only PR-related files.
+
+### MCP/Unknown Tool Passthrough for Read-Only Agents (2026-02-12)
+
+**Decision:** Allow `mcp_tool` and `unknown` permission types through to the user permission dialog for all agents, instead of auto-denying them for agents without `canEditCode`/`canRunCommands`.
+
+**Rationale:**
+- Copilot CLI tools like `search_files`, `list_directory`, and `grep` are functionally read-only but arrive via the ACP SDK with `toolCall.kind` values that don't map to the `'read'` kind
+- These get classified as `unknown` or `mcp_tool` in `formatPermissionDescription()`
+- Previously, `isPermissionAllowed()` blanket-denied these for agents with `canEditCode: false` and `canRunCommands: false` (e.g., LoreKeeper)
+- The auto-denial returned `{ outcome: 'cancelled' }` to the ACP SDK, which Copilot interpreted as "user cancelled the operation" — aborting the entire response
+- This made LoreKeeper unable to answer questions about specific files ("Can you tell me about copilotBridge.ts?"), even though the underlying tools were read-only
+- The fix lets these tool calls reach the PermissionDialog so the user can approve or deny them, matching the existing behavior for agents with editing capabilities
+
+**Implementation:**
+- `isPermissionAllowed()` now returns `true` for `mcp_tool` and `unknown` permission types regardless of agent permissions
+- The PermissionDialog still appears, giving the user control over what tools execute
+- `file_write` and `shell_command` are still auto-denied for restricted agents (no change)
+
+**Affected Files:**
+- `server/services/copilotBridge.ts` — Changed `mcp_tool`/`unknown` case in `isPermissionAllowed()`
+
+### Remove Installation Prompt Listener After ACP Handshake (2026-02-12)
+
+**Decision:** Remove the `stdoutListener` (which detects "Install GitHub Copilot CLI" / "Cannot find GitHub Copilot CLI" text on stdout) immediately after the ACP connection handshake succeeds.
+
+**Rationale:**
+- `initializeACPConnection()` attaches a listener to `copilotProcess.stdout` that watches for installation prompt strings to detect when Copilot CLI is not installed
+- This listener shares the same stdout stream that the ACP protocol uses for JSON-RPC communication
+- When Copilot reads a file whose contents happen to contain the sentinel strings (e.g., `copilotBridge.ts` itself, which has the strings `'Install GitHub Copilot CLI'` and `'Cannot find GitHub Copilot CLI'` in its source code), the listener falsely triggers
+- The false trigger calls `copilotProcess.kill()`, terminating the ACP session mid-conversation
+- Copilot sends a final `agent_message_chunk` with `"Info: Operation cancelled by user"` before the process exits
+- This was the **primary cause** of the "operation cancelled by user" error when asking the LoreKeeper about files — particularly this file itself
+
+**Implementation:**
+- After `connection.initialize()` and `connection.newSession()` succeed, call `copilotProcess.stdout.removeListener('data', stdoutListener)` to detach the listener
+- The listener remains active only during the initial startup phase when it's actually useful
+- If the ACP handshake fails (catch block), the listener is irrelevant since the process is killed anyway
+
+**Affected Files:**
+- `server/services/copilotBridge.ts` — Added `removeListener` call after successful ACP session creation in `initializeACPConnection()`
 
 ---
 

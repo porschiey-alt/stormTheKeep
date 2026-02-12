@@ -296,7 +296,7 @@ export class CopilotBridge extends EventEmitter {
     description?: string
   ): boolean {
     const permissions = this.getAgentPermissions(agentId);
-    
+
     switch (permissionType) {
       case 'file_write':
         // Standard check: does the agent have code edit permission?
@@ -316,8 +316,11 @@ export class CopilotBridge extends EventEmitter {
         return true;
       case 'mcp_tool':
       case 'unknown':
-        // For unknown/MCP tools, allow if agent has any editing capability
-        return permissions.canEditCode || permissions.canRunCommands;
+        // Allow mcp_tool/unknown through to the permission dialog so the user
+        // can decide.  Previously these were auto-denied for agents without
+        // canEditCode/canRunCommands (e.g. LoreKeeper), which caused Copilot
+        // to abort file-reading operations that used non-standard tool kinds.
+        return true;
       default:
         return true;
     }
@@ -569,7 +572,7 @@ export class CopilotBridge extends EventEmitter {
     const id = randomUUID();
     const options = params.options || [];
     const toolCall = params.toolCall;
-    
+
     // Convert ACP options to our format
     const formattedOptions = options.map(o => ({
       kind: o.kind as 'allow_once' | 'allow_always' | 'deny' | 'custom',
@@ -622,7 +625,7 @@ export class CopilotBridge extends EventEmitter {
           permissionType = 'unknown';
         }
     }
-    
+
     return {
       id,
       agentId: 'lorekeeper', // Default to 'lorekeeper'; callers MUST override this if a different agent initiated the request.
@@ -654,7 +657,7 @@ export class CopilotBridge extends EventEmitter {
     // ACP expects: { outcome: "cancelled" } or { outcome: "selected", optionId: string }
     let acpOutcome: acp.RequestPermissionOutcome;
     const options = pending.params.options || [];
-    
+
     if (outcome === 'cancelled' || outcome === 'denied') {
       // Both cancelled and denied map to ACP's cancelled
       acpOutcome = { outcome: 'cancelled' };
@@ -663,11 +666,11 @@ export class CopilotBridge extends EventEmitter {
       const allowAlwaysOption = options.find(o => o.kind === 'allow_always');
       const allowOnceOption = options.find(o => o.kind === 'allow_once');
       const allowOption = allowAlwaysOption || allowOnceOption;
-      
+
       if (allowOption) {
         acpOutcome = { outcome: 'selected', optionId: allowOption.optionId };
       } else {
-        // Fallback to cancelled if no allow option found
+        console.warn(`Permission ${permissionId}: no allow option for approved_session, falling back to cancelled`);
         acpOutcome = { outcome: 'cancelled' };
       }
     } else {
@@ -675,16 +678,15 @@ export class CopilotBridge extends EventEmitter {
       const allowOnceOption = options.find(o => o.kind === 'allow_once');
       const allowAlwaysOption = options.find(o => o.kind === 'allow_always');
       const allowOption = allowOnceOption || allowAlwaysOption;
-      
+
       if (allowOption) {
         acpOutcome = { outcome: 'selected', optionId: allowOption.optionId };
       } else {
-        // Fallback to cancelled if no allow option found
+        console.warn(`Permission ${permissionId}: no allow option for approved, falling back to cancelled`);
         acpOutcome = { outcome: 'cancelled' };
       }
     }
 
-    // Resolve the promise with the ACP-formatted outcome
     pending.resolve({ outcome: acpOutcome });
     this.pendingPermissions.delete(permissionId);
 
@@ -748,7 +750,11 @@ export class CopilotBridge extends EventEmitter {
 
     session.process = copilotProcess;
     
-    // Create a flag to handle early detection of installation prompts
+    // Create a flag to handle early detection of installation prompts.
+    // IMPORTANT: This listener is removed once the ACP connection handshake
+    // succeeds.  If left active, it will false-positive on tool output that
+    // happens to contain the sentinel strings (e.g. Copilot reading the
+    // source code of this very file).
     let installationPromptDetected = false;
     
     // Monitor stdout for installation prompts before ACP parsing
@@ -758,7 +764,7 @@ export class CopilotBridge extends EventEmitter {
       const text = data.toString();
       
       // Detect installation prompts early
-      if (text.includes('Install GitHub Copilot CLI') || 
+      if (text.includes('Install GitHub Copilot CLI') ||
           text.includes('Cannot find GitHub Copilot CLI')) {
         console.error('GitHub Copilot CLI is not installed - detected installation prompt');
         installationPromptDetected = true;
@@ -831,8 +837,8 @@ export class CopilotBridge extends EventEmitter {
         // Check if agent has permission for this action
         // Pass description for context-aware exceptions (e.g., blacksmith PR creation)
         if (!this.isPermissionAllowed(session.agentId, permissionRequest.type, permissionRequest.description)) {
-          console.log(`Permission DENIED for ${session.agentId}: ${permissionRequest.type} is not allowed`);
-          
+          console.log(`Permission auto-denied for ${session.agentId}: ${permissionRequest.type}`);
+
           // Get the character-appropriate denial message
           const denialMessage = this.getDenialMessage(session.agentId, permissionRequest.type);
           
@@ -859,7 +865,7 @@ export class CopilotBridge extends EventEmitter {
         return new Promise((resolve) => {
           // Set up timeout for auto-cancel
           const timeoutId = setTimeout(() => {
-            console.log(`Permission ${permissionRequest.id} timed out`);
+            console.log(`Permission ${permissionRequest.id} timed out after ${this.permissionTimeoutMs}ms`);
             this.pendingPermissions.delete(permissionRequest.id);
             resolve({ outcome: { outcome: 'cancelled' } });
             
@@ -943,6 +949,7 @@ export class CopilotBridge extends EventEmitter {
               agentId: session.agentId,
               tool: toolStart.toolName || 'unknown',
               callId: toolStart.callId,
+              rawInput: undefined,
             });
             break;
           }
@@ -1028,6 +1035,7 @@ export class CopilotBridge extends EventEmitter {
                 agentId: session.agentId,
                 tool: toolName,
                 callId: toolCall.toolCallId,
+                rawInput: toolCall.rawInput,
               });
             } else {
               console.log(`Tool call: ${toolName} (status: ${toolCall.status}, active: ${session.activeToolCalls})`);
@@ -1171,6 +1179,12 @@ export class CopilotBridge extends EventEmitter {
         }
       }
 
+      // Remove the installation prompt listener now that the ACP handshake
+      // succeeded.  Leaving it active causes false-positives when Copilot
+      // reads files whose content happens to contain the sentinel strings
+      // (e.g. this very source file).
+      copilotProcess.stdout?.removeListener('data', stdoutListener);
+      
       console.log(`ACP session created for agent: ${session.agentId} (with permission support)`);
     } catch (error) {
       // Clean up the process on error
@@ -1278,14 +1292,15 @@ export class CopilotBridge extends EventEmitter {
 
       // All chunks have been sent as they arrived
       // messageBuffer contains the full response for conversation history
+      const fullResponse = session.messageBuffer;
       
       session.onChunkCallback = null;
       session.isProcessing = false;
 
-      // Add to conversation history
+      // Add to conversation history (use the actual buffered response, not a placeholder)
       session.conversationHistory.push(
         { role: 'user', content: message },
-        { role: 'assistant', content: '(response streamed)' }
+        { role: 'assistant', content: fullResponse || '(empty response)' }
       );
 
       if (promptResult.stopReason !== 'end_turn') {
@@ -1509,11 +1524,12 @@ export class CopilotBridge extends EventEmitter {
    * Cancel any ongoing processing for an agent
    */
   cancelProcessing(agentId: AgentId): void {
+    console.log(`Cancelling processing for ${agentId}`);
     const session = this.sessions.get(agentId);
     if (session) {
       session.isProcessing = false;
       session.onChunkCallback = null;
-      
+
       if (session.process) {
         session.process.kill('SIGTERM');
         session.process = null;

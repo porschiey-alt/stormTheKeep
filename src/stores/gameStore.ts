@@ -251,9 +251,15 @@ export const useGameStore = create<GameStore>()(
           },
         });
 
+        // Also set `current` if it's null — this ensures the server-side
+        // questContext.resolveCurrentQuest() can find the quest via the
+        // explicit `current` field rather than relying on inference.
+        const newCurrent = state.quests.current ?? questId;
+
         return {
           quests: {
             ...state.quests,
+            current: newCurrent,
             progress: {
               ...state.quests.progress,
               [questId]: {
@@ -339,13 +345,22 @@ export const useGameStore = create<GameStore>()(
       }),
       
       // Reset
-      resetProgress: () => set({
-        player: initialPlayerState,
-        party: initialPartyState,
-        quests: initialQuestState,
-        ui: { ...initialUIState, currentScreen: 'intro' },
-        hasCheckedCopilotLogin: false,
-      }),
+      resetProgress: () => {
+        // Explicitly clear server-side progress via DELETE endpoint.
+        // This bypasses the POST safeguard that blocks empty-state overwrites.
+        // Fire-and-forget: the in-memory reset below is immediate.
+        fetch('/api/progress', { method: 'DELETE' }).catch((err) =>
+          console.error('Failed to reset server-side progress:', err)
+        );
+
+        set({
+          player: initialPlayerState,
+          party: initialPartyState,
+          quests: initialQuestState,
+          ui: { ...initialUIState, currentScreen: 'intro' },
+          hasCheckedCopilotLogin: false,
+        });
+      },
     }),
     {
       name: 'storm-the-keep-progress',

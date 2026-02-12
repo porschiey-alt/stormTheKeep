@@ -17,6 +17,34 @@ const AGENT_CONFIG: Record<AgentId, { emoji: string; name: string }> = {
   wizard: { emoji: '🧙', name: 'Wizard' },
 };
 
+// Tool call info for display
+interface ToolCallInfo {
+  toolName: string;
+  callId?: string;
+  rawInput?: Record<string, unknown>;
+}
+
+/** Build a human-readable summary for the active tool call */
+function formatToolSummary(tool: ToolCallInfo): string {
+  const name = tool.toolName;
+  const input = tool.rawInput;
+
+  // Try to extract the most relevant argument for common tools
+  if (input) {
+    const path = input.path ?? input.file ?? input.filePath ?? input.filename;
+    const command = input.command ?? input.cmd;
+    const query = input.query ?? input.search ?? input.regex;
+    const url = input.url;
+
+    if (typeof path === 'string') return `\`${name}\`: \`${path}\``;
+    if (typeof command === 'string') return `\`${name}\`: \`${command}\``;
+    if (typeof query === 'string') return `\`${name}\`: \`${query}\``;
+    if (typeof url === 'string') return `\`${name}\`: \`${url}\``;
+  }
+
+  return `\`${name}\``;
+}
+
 interface ChatTerminalProps {
   activeAgent: AgentId | null;
   messages: CLIMessage[];
@@ -25,6 +53,8 @@ interface ChatTerminalProps {
   /** Whether LLM-based quest verification is running in the background */
   isVerifyingQuest?: boolean;
   currentThought?: string;
+  /** Accumulated tool calls during the current processing turn */
+  toolCallHistory?: ToolCallInfo[];
   onInput: (input: string) => void;
   onCancel: () => void;
 }
@@ -45,6 +75,7 @@ export function ChatTerminal({
   isProcessing,
   isVerifyingQuest = false,
   currentThought = '',
+  toolCallHistory = [],
   onInput,
   onCancel,
 }: ChatTerminalProps) {
@@ -65,13 +96,12 @@ export function ChatTerminal({
     return () => clearInterval(interval);
   }, [isProcessing]);
 
-  // Auto-scroll to bottom when new messages arrive or during streaming updates
+  // Auto-scroll to bottom when new messages arrive, during streaming, or when tool calls accumulate
   useEffect(() => {
-    // Scroll to bottom when messages array changes (either new messages or streaming content updates)
     if (messageAreaRef.current) {
       messageAreaRef.current.scrollTop = messageAreaRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, toolCallHistory]);
 
   // Handle Ctrl+C to cancel processing
   useEffect(() => {
@@ -129,26 +159,16 @@ export function ChatTerminal({
 
         {/* Messages */}
         <AnimatePresence mode="popLayout">
-          {messages.map((msg, index) => {
-            // Determine if this is the latest thinking message (only animate if still processing)
-            const isLatestThinking =
-              isProcessing &&
-              msg.type === 'thinking' &&
-              // Find if there's any thinking message after this one
-              !messages.slice(index + 1).some((m) => m.type === 'thinking');
-
-            return (
-              <ChatMessage
-                key={msg.id}
-                message={msg}
-                agentId={activeAgent}
-                isLatestThinking={isLatestThinking}
-              />
-            );
-          })}
+          {messages.map((msg) => (
+            <ChatMessage
+              key={msg.id}
+              message={msg}
+              agentId={activeAgent}
+            />
+          ))}
         </AnimatePresence>
 
-        {/* Processing indicator */}
+        {/* Processing indicator with shimmer animation */}
         {isProcessing && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -161,13 +181,39 @@ export function ChatTerminal({
                 {agentConfig.emoji}
               </div>
             )}
-            <div className="bg-stone-800/80 rounded-2xl rounded-bl-md border border-stone-700 px-4 py-2">
-              <span className="text-arcane-400 font-mono">
-                {SPINNER_FRAMES[spinnerFrame]}
-              </span>
-              <span className="ml-2 text-parchment-400">
-                {currentThought || 'Thinking...'}
-              </span>
+            <div className="bg-stone-800/80 rounded-2xl rounded-bl-md border border-stone-700 px-4 py-2 relative overflow-hidden">
+              {/* Animated shimmer overlay */}
+              <div
+                className="absolute inset-0 bg-gradient-to-r from-transparent via-arcane-400/10 to-transparent animate-shimmer"
+                style={{ backgroundSize: '200% 100%' }}
+              />
+              <div className="relative z-10">
+                <div className="flex items-center">
+                  <span className="text-arcane-400 font-mono">
+                    {SPINNER_FRAMES[spinnerFrame]}
+                  </span>
+                  <span className="ml-2 text-parchment-400">
+                    {currentThought || 'Thinking...'}
+                  </span>
+                </div>
+                {/* Tool call history bullets */}
+                {toolCallHistory.length > 0 && (
+                  <div className="mt-1 ml-5 space-y-0.5">
+                    {toolCallHistory.map((tool, idx) => (
+                      <div
+                        key={tool.callId ?? idx}
+                        className="text-xs text-parchment-500/80 flex items-start gap-1.5"
+                      >
+                        <span className="text-arcane-400/60 mt-px">🔧</span>
+                        <span dangerouslySetInnerHTML={{
+                          __html: formatToolSummary(tool)
+                            .replace(/`([^`]+)`/g, '<code class="bg-stone-700/60 px-1 py-0.5 rounded text-parchment-300 font-mono">$1</code>')
+                        }} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </motion.div>
         )}

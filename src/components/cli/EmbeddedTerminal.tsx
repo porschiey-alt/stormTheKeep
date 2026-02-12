@@ -88,6 +88,7 @@ export function EmbeddedTerminal({
     activeAgent,
     currentThought,
     currentToolCall,
+    toolCallHistory,
     terminalMode,
     sendMessage,
     sendRawInput,
@@ -210,6 +211,7 @@ export function EmbeddedTerminal({
               isProcessing={isProcessing}
               isVerifyingQuest={isVerifyingQuest}
               currentThought={currentThought}
+              toolCallHistory={toolCallHistory}
               onInput={sendMessage}
               onCancel={cancelProcessing}
             />

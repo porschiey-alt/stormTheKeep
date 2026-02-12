@@ -16,8 +16,6 @@ const AGENT_CONFIG: Record<AgentId, { emoji: string; name: string }> = {
 interface ChatMessageProps {
   message: CLIMessage;
   agentId: AgentId | null;
-  /** For 'thinking' messages: true if this is the most recent one (shows shimmer animation) */
-  isLatestThinking?: boolean;
 }
 
 /**
@@ -30,7 +28,6 @@ interface ChatMessageProps {
 export const ChatMessage = forwardRef<HTMLDivElement, ChatMessageProps>(function ChatMessage({
   message,
   agentId,
-  isLatestThinking = false,
 }, ref) {
   // Convert markdown to HTML
   const htmlContent = useMemo(() => {
@@ -62,13 +59,6 @@ export const ChatMessage = forwardRef<HTMLDivElement, ChatMessageProps>(function
           bubble: 'bg-stone-800/80 text-parchment-300 rounded-2xl rounded-bl-md border border-stone-700',
           maxWidth: 'max-w-[90%]',
         };
-      case 'thinking':
-        // Intermediate "thinking" messages - no bubble, faded, with animated gradient
-        return {
-          container: 'flex justify-start',
-          bubble: 'text-parchment-500/70 text-sm italic', // No background, faded text
-          maxWidth: 'max-w-[95%]',
-        };
       case 'system':
         return {
           container: 'flex justify-center',
@@ -91,48 +81,6 @@ export const ChatMessage = forwardRef<HTMLDivElement, ChatMessageProps>(function
   };
 
   const styles = getMessageStyles();
-
-  // Thinking messages have special rendering - animated shimmer gradient only on the latest one
-  if (message.type === 'thinking') {
-    return (
-      <motion.div
-        ref={ref}
-        initial={{ opacity: 0, y: 5 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.15 }}
-        className={`${styles.container} mb-2`}
-      >
-        <div className={`${styles.maxWidth} flex items-start gap-2 pl-10`}>
-          {/* Small thinking indicator - animated only for latest */}
-          <span className={`text-xs ${isLatestThinking ? 'text-arcane-400/80 animate-pulse' : 'text-arcane-400/40'}`}>
-            💭
-          </span>
-          
-          {/* Content with animated gradient shimmer (only on latest) */}
-          <div
-            className={`
-              ${styles.bubble} py-1
-              relative overflow-hidden
-            `}
-          >
-            {/* Animated gradient overlay - only show on latest thinking message */}
-            {isLatestThinking && (
-              <div
-                className="absolute inset-0 bg-gradient-to-r from-transparent via-arcane-400/10 to-transparent animate-shimmer"
-                style={{
-                  backgroundSize: '200% 100%',
-                }}
-              />
-            )}
-            <span
-              className="relative z-10"
-              dangerouslySetInnerHTML={{ __html: htmlContent }}
-            />
-          </div>
-        </div>
-      </motion.div>
-    );
-  }
 
   return (
     <motion.div

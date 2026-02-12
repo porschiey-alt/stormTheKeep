@@ -40,6 +40,8 @@ interface UseCLIReturn {
   pendingPermission: PermissionRequest | null;
   currentThought: string;
   currentToolCall: { toolName: string; callId?: string } | null;
+  /** Accumulated list of tool calls during the current processing turn */
+  toolCallHistory: Array<{ toolName: string; callId?: string; rawInput?: Record<string, unknown> }>;
   terminalMode: TerminalMode;
   modesAvailable: { pty: boolean; acp: boolean };
   sendMessage: (content: string) => void;
@@ -70,6 +72,7 @@ export function useCLI(): UseCLIReturn {
     pendingPermissions,
     currentThought,
     currentToolCall,
+    toolCallHistory,
     setActiveAgent,
     addMessage,
     clearMessages: clearStoreMessages,
@@ -106,9 +109,9 @@ export function useCLI(): UseCLIReturn {
         // Add welcome message
         const agent = useCLIStore.getState().activeAgent;
         if (agent) {
-          const modeInfo = payload.mode === 'pty' 
-            ? 'PTY mode (full Copilot CLI). Use /mode to switch modes.'
-            : 'ACP mode (structured chat). Use /mode to switch modes.';
+          const modeInfo = payload.mode === 'pty'
+            ? 'PTY mode (full Copilot CLI).'
+            : 'ACP mode (structured chat).';
           addMessage(agent, {
             type: 'system',
             content: `Connected to Storm the Keep CLI - ${modeInfo}`,
@@ -187,14 +190,14 @@ export function useCLI(): UseCLIReturn {
           if (payload.isComplete) {
             setProcessing(false);
             useCLIStore.getState().clearThought();
-            useCLIStore.getState().clearToolCall();
+            useCLIStore.getState().clearToolCallHistory();
           }
         } else if (payload.isComplete) {
           // Response complete - clear the streaming message ID
           streamingMessageIdRef.current = null;
           setProcessing(false);
           useCLIStore.getState().clearThought();
-          useCLIStore.getState().clearToolCall();
+          useCLIStore.getState().clearToolCallHistory();
         } else {
           // Streaming chunk - create or update message
           if (!streamingMessageIdRef.current) {
@@ -311,21 +314,15 @@ export function useCLI(): UseCLIReturn {
       }
 
       case 'intermediate-message': {
-        // Complete intermediate message - agent finished a thought before starting a tool
-        // Add as 'thinking' type - styled differently to show agent is still processing
-        const payload = message.payload as { agentId: AgentId; content: string };
-        addMessage(payload.agentId, {
-          type: 'thinking',
-          content: payload.content,
-          agentId: payload.agentId,
-        });
+        // Intermediate thoughts are not displayed in chat — the processing
+        // indicator at the bottom of the chat already shows the agent is working.
         break;
       }
 
       case 'tool-start': {
         // Tool call started - update status display
-        const payload = message.payload as { agentId: AgentId; tool: string; callId?: string };
-        useCLIStore.getState().setToolCall(payload.tool, payload.callId);
+        const payload = message.payload as { agentId: AgentId; tool: string; callId?: string; rawInput?: Record<string, unknown> };
+        useCLIStore.getState().setToolCall(payload.tool, payload.callId, payload.rawInput);
         break;
       }
 
@@ -334,14 +331,14 @@ export function useCLI(): UseCLIReturn {
         break;
 
       case 'tool-end': {
-        // Tool call ended - clear status display
+        // Tool call ended - clear current indicator but keep history
         useCLIStore.getState().clearToolCall();
         break;
       }
 
       case 'tool-error': {
         const payload = message.payload as { agentId: AgentId; error: string };
-        useCLIStore.getState().clearToolCall();
+        useCLIStore.getState().clearToolCallHistory();
         addMessage(payload.agentId, {
           type: 'error',
           content: `Tool error: ${payload.error}`,
@@ -380,7 +377,7 @@ export function useCLI(): UseCLIReturn {
         setProcessing(false);
         streamingMessageIdRef.current = null;
         useCLIStore.getState().clearThought();
-        useCLIStore.getState().clearToolCall();
+        useCLIStore.getState().clearToolCallHistory();
         break;
       }
 
@@ -427,7 +424,7 @@ export function useCLI(): UseCLIReturn {
         streamingMessageIdRef.current = null;
         useCLIStore.getState().clearPendingPermissions();
         useCLIStore.getState().clearThought();
-        useCLIStore.getState().clearToolCall();
+        useCLIStore.getState().clearToolCallHistory();
         break;
       }
 
@@ -730,6 +727,7 @@ export function useCLI(): UseCLIReturn {
     pendingPermission,
     currentThought,
     currentToolCall,
+    toolCallHistory,
     terminalMode,
     modesAvailable,
     sendMessage,

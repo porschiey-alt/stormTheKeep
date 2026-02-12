@@ -59,6 +59,44 @@ export async function loadAllQuests(): Promise<Quest[]> {
 }
 
 /**
+ * Infer the active quest for an agent when `questState.current` is null.
+ * Looks for the first incomplete quest (sorted by `order`) that either:
+ *   1. Has partial objective progress (some objectives done, not all required ones), or
+ *   2. Is the next quest in sequence after the last completed one.
+ */
+function inferActiveQuestForAgent(
+  agentId: AgentId,
+  allQuests: Quest[],
+  questState: import('../types/quest.js').QuestState
+): Quest | null {
+  const agentQuests = allQuests
+    .filter(q => q.agent === agentId)
+    .sort((a, b) => a.order - b.order);
+
+  const completedSet = new Set(questState.completed || []);
+
+  for (const quest of agentQuests) {
+    // Skip completed quests
+    if (completedSet.has(quest.id)) continue;
+
+    const progress = questState.progress?.[quest.id];
+
+    // If this quest has any objective progress at all, it's the active one
+    if (progress && progress.objectiveProgress) {
+      const hasAnyProgress = Object.values(progress.objectiveProgress).some(v => v === true);
+      if (hasAnyProgress) {
+        return quest;
+      }
+    }
+
+    // Otherwise, this is the first incomplete quest in order — treat it as active
+    return quest;
+  }
+
+  return null;
+}
+
+/**
  * Shared helper to resolve the current quest for an agent.
  * Returns the quest, quest state, and objective progress, or null if not available.
  */
@@ -81,24 +119,36 @@ async function resolveCurrentQuest(agentId: AgentId): Promise<{
 
   const questState = progress.quests;
   const currentQuestId = questState.current;
-
-  if (!currentQuestId) {
-    console.log(`[QuestContext] No active quest for ${agentId}`);
-    return null;
-  }
-
   const allQuests = await loadAllQuests();
-  const currentQuest = allQuests.find(q => q.id === currentQuestId);
 
-  if (!currentQuest || currentQuest.agent !== agentId) {
-    console.log(`[QuestContext] Quest ${currentQuestId} not found or not for agent ${agentId}`);
-    return null;
+  // If there's an explicit current quest, use it
+  if (currentQuestId) {
+    const currentQuest = allQuests.find(q => q.id === currentQuestId);
+
+    if (!currentQuest || currentQuest.agent !== agentId) {
+      console.log(`[QuestContext] Quest ${currentQuestId} not found or not for agent ${agentId}`);
+      return null;
+    }
+
+    const questProgress: QuestProgress | undefined = questState.progress?.[currentQuestId];
+    const objectiveProgress = questProgress?.objectiveProgress || {};
+
+    return { quest: currentQuest, questState, objectiveProgress };
   }
 
-  const questProgress: QuestProgress | undefined = questState.progress?.[currentQuestId];
-  const objectiveProgress = questProgress?.objectiveProgress || {};
+  // Fallback: infer active quest when `current` is null.
+  // This handles cases where completeQuest() cleared `current` but the user
+  // is still chatting, or when objectives were completed without startQuest().
+  const inferredQuest = inferActiveQuestForAgent(agentId, allQuests, questState);
+  if (inferredQuest) {
+    console.log(`[QuestContext] Inferred active quest for ${agentId}: ${inferredQuest.id} (current was null)`);
+    const questProgress: QuestProgress | undefined = questState.progress?.[inferredQuest.id];
+    const objectiveProgress = questProgress?.objectiveProgress || {};
+    return { quest: inferredQuest, questState, objectiveProgress };
+  }
 
-  return { quest: currentQuest, questState, objectiveProgress };
+  console.log(`[QuestContext] No active quest for ${agentId}`);
+  return null;
 }
 
 /**

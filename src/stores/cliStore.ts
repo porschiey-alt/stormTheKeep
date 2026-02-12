@@ -14,6 +14,7 @@ const SENTENCE_END_REGEX = /[.!?](?:["')])?(?:\s|$)/;
 interface ToolCallInfo {
   toolName: string;
   callId?: string;
+  rawInput?: Record<string, unknown>;
 }
 
 // CLI Store - sessions persist in memory only during browser session
@@ -25,8 +26,12 @@ interface CLIStore extends CLIState, CLIActions {
   clearThought: () => void;
   // Transient tool call state
   currentToolCall: ToolCallInfo | null;
-  setToolCall: (toolName: string, callId?: string) => void;
+  /** Accumulated tool calls during the current processing turn */
+  toolCallHistory: ToolCallInfo[];
+  setToolCall: (toolName: string, callId?: string, rawInput?: Record<string, unknown>) => void;
   clearToolCall: () => void;
+  /** Clear the accumulated tool call history (called when processing ends) */
+  clearToolCallHistory: () => void;
   // Quest verification state (LLM checking for chat objective completion)
   isVerifyingQuest: boolean;
   setVerifyingQuest: (verifying: boolean) => void;
@@ -44,6 +49,7 @@ export const useCLIStore = create<CLIStore>()(
     currentThought: '',
     thoughtBuffer: '',
     currentToolCall: null,
+    toolCallHistory: [],
     isVerifyingQuest: false,
 
     // Actions
@@ -286,14 +292,20 @@ export const useCLIStore = create<CLIStore>()(
       });
     },
 
-    setToolCall: (toolName: string, callId?: string) => {
-      set({
-        currentToolCall: { toolName, callId },
-      });
+    setToolCall: (toolName: string, callId?: string, rawInput?: Record<string, unknown>) => {
+      const info = { toolName, callId, rawInput };
+      set((state) => ({
+        currentToolCall: info,
+        toolCallHistory: [...state.toolCallHistory, info],
+      }));
     },
 
     clearToolCall: () => {
       set({ currentToolCall: null });
+    },
+
+    clearToolCallHistory: () => {
+      set({ currentToolCall: null, toolCallHistory: [] });
     },
 
     setVerifyingQuest: (verifying: boolean) => {
@@ -312,6 +324,7 @@ export const usePendingPermission = () => useCLIStore((state) => state.pendingPe
 export const usePendingPermissions = () => useCLIStore((state) => state.pendingPermissions);
 export const useCurrentThought = () => useCLIStore((state) => state.currentThought);
 export const useCurrentToolCall = () => useCLIStore((state) => state.currentToolCall);
+export const useToolCallHistory = () => useCLIStore((state) => state.toolCallHistory);
 export const useIsVerifyingQuest = () => useCLIStore((state) => state.isVerifyingQuest);
 export const useAgentSession = (agentId: AgentId | null) =>
   useCLIStore((state) => agentId ? state.sessions[agentId] : undefined);

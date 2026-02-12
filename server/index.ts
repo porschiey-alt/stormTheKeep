@@ -201,6 +201,27 @@ app.post('/api/progress', async (req, res) => {
   }
 });
 
+// DELETE /api/progress - Explicit progress reset
+// This bypasses the server-side safeguard that prevents accidental overwrites.
+// Used when the player intentionally resets their progress.
+app.delete('/api/progress', async (_req, res) => {
+  try {
+    console.log('[progress] Explicit progress reset requested');
+    await writeProgress({});
+    res.json({
+      success: true,
+      message: 'Progress reset successfully',
+    });
+  } catch (error) {
+    console.error('Error resetting progress:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to reset progress',
+      details: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
+});
+
 // Health check
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
