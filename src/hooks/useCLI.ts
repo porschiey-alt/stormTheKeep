@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { useCLIStore } from '@/stores/cliStore';
 import { useGameStore } from '@/stores/gameStore';
 import type { AgentId } from '@/types/agent';
+import { AGENT_UNLOCK_ORDER } from '@/types/agent';
 import type { AgentDefinition, CLIMessage, PermissionRequest } from '@/types/cli';
 
 // WebSocket URL - uses same host as the page
@@ -44,6 +45,8 @@ interface UseCLIReturn {
   toolCallHistory: Array<{ toolName: string; callId?: string; rawInput?: Record<string, unknown> }>;
   terminalMode: TerminalMode;
   modesAvailable: { pty: boolean; acp: boolean };
+  /** Whether the current agent's session is ready to accept input */
+  isSessionReady: boolean;
   sendMessage: (content: string) => void;
   sendRawInput: (data: string) => void;
   switchAgent: (agentId: AgentId) => void;
@@ -66,6 +69,7 @@ export function useCLI(): UseCLIReturn {
   const {
     activeAgent,
     sessions,
+    sessionsReady,
     isConnected,
     isProcessing,
     isVerifyingQuest,
@@ -247,6 +251,10 @@ export function useCLI(): UseCLIReturn {
       case 'session-ready': {
         const payload = message.payload as { agentId: AgentId; mode?: TerminalMode };
         sharedSessionsInitialized.add(payload.agentId);
+        
+        // Mark session as ready in the store
+        useCLIStore.getState().setSessionReady(payload.agentId, true);
+        
         console.log(`Session ready for ${payload.agentId} (${payload.mode || 'unknown'} mode)`);
         addMessage(payload.agentId, {
           type: 'system',
@@ -261,6 +269,10 @@ export function useCLI(): UseCLIReturn {
       case 'session-error': {
         const payload = message.payload as { agentId: AgentId; error: string };
         sharedSessionsInitialized.delete(payload.agentId);
+        
+        // Mark session as not ready in the store
+        useCLIStore.getState().setSessionReady(payload.agentId, false);
+        
         console.error(`Session error for ${payload.agentId}: ${payload.error}`);
         addMessage(payload.agentId, {
           type: 'error',
@@ -716,7 +728,59 @@ export function useCLI(): UseCLIReturn {
     }
   }, [isConnected, activeAgent, initializeSession]);
 
+  // Background initialization of unlocked agents
+  useEffect(() => {
+    if (!isConnected) return;
+
+    const { party } = useGameStore.getState();
+    const unlockedAgents = party.unlockedAgents;
+    
+    if (unlockedAgents.length === 0) return;
+
+    // Queue for background initialization - agents to initialize in order
+    const agentsToInitialize = AGENT_UNLOCK_ORDER.filter(agentId =>
+      unlockedAgents.includes(agentId) && !sharedSessionsInitialized.has(agentId)
+    );
+
+    if (agentsToInitialize.length === 0) return;
+
+    console.log('Starting background initialization for agents:', agentsToInitialize);
+
+    // Sequential initialization with delay between each
+    let currentIndex = 0;
+    const initializeNext = () => {
+      if (currentIndex >= agentsToInitialize.length) {
+        console.log('Background initialization complete');
+        return;
+      }
+
+      const agentId = agentsToInitialize[currentIndex];
+      
+      // Skip if already initialized or being initialized
+      if (sharedSessionsInitialized.has(agentId)) {
+        console.log(`Skipping ${agentId} - already initialized`);
+        currentIndex++;
+        // Schedule next after short delay
+        setTimeout(initializeNext, 100);
+        return;
+      }
+
+      console.log(`Background initializing session for ${agentId}...`);
+      initializeSession(agentId);
+      
+      currentIndex++;
+      // Wait 2 seconds before initializing next agent to avoid overwhelming the system
+      setTimeout(initializeNext, 2000);
+    };
+
+    // Start initialization after a short delay to let the active agent initialize first
+    const timer = setTimeout(initializeNext, 500);
+
+    return () => clearTimeout(timer);
+  }, [isConnected, initializeSession]);
+
   const currentMessages = activeAgent ? sessions[activeAgent]?.messages || [] : [];
+  const isSessionReady = activeAgent ? (sessionsReady[activeAgent] ?? false) : false;
 
   return {
     isConnected,
@@ -730,6 +794,7 @@ export function useCLI(): UseCLIReturn {
     toolCallHistory,
     terminalMode,
     modesAvailable,
+    isSessionReady,
     sendMessage,
     sendRawInput,
     switchAgent,

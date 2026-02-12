@@ -50,6 +50,8 @@ interface ChatTerminalProps {
   messages: CLIMessage[];
   isConnected: boolean;
   isProcessing: boolean;
+  /** Whether the agent's session is ready to accept input */
+  isSessionReady: boolean;
   /** Whether LLM-based quest verification is running in the background */
   isVerifyingQuest?: boolean;
   currentThought?: string;
@@ -73,6 +75,7 @@ export function ChatTerminal({
   messages,
   isConnected,
   isProcessing,
+  isSessionReady,
   isVerifyingQuest = false,
   currentThought = '',
   toolCallHistory = [],
@@ -219,10 +222,11 @@ export function ChatTerminal({
         )}
       </div>
 
-      {/* Input Area - allowed during verification, blocked only during processing */}
+      {/* Input Area - disabled when not connected, processing, or session not ready */}
       <ChatInput
         onSubmit={onInput}
-        disabled={!isConnected || isProcessing}
+        disabled={!isConnected || isProcessing || !isSessionReady}
+        placeholder={!isSessionReady ? 'Initializing session...' : undefined}
         agentName={agentConfig?.name}
       />
     </div>

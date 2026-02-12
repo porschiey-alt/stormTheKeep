@@ -83,6 +83,8 @@ export interface CLIState {
   agentDefinitions: Partial<Record<AgentId, AgentDefinition>>;
   /** Queue of pending permission requests (multiple can come in at once) */
   pendingPermissions: PermissionRequest[];
+  /** Track which agents have initialized ACP sessions and are ready */
+  sessionsReady: Partial<Record<AgentId, boolean>>;
 }
 
 // WebSocket message types
@@ -211,4 +213,8 @@ export interface CLIActions {
   removePendingPermission: (permissionId: string) => void;
   /** Clear all pending permissions */
   clearPendingPermissions: () => void;
+  /** Mark an agent session as ready (ACP connection established) */
+  setSessionReady: (agentId: AgentId, ready: boolean) => void;
+  /** Check if an agent session is ready */
+  isSessionReady: (agentId: AgentId) => boolean;
 }

@@ -15,6 +15,7 @@ const resetStore = () => {
     isProcessing: false,
     agentDefinitions: {},
     pendingPermissions: [],
+    sessionsReady: {},
     currentThought: '',
     thoughtBuffer: '',
     currentToolCall: null,
@@ -328,6 +329,48 @@ describe('cliStore', () => {
       store.clearPendingPermissions();
       
       expect(useCLIStore.getState().pendingPermissions).toEqual([]);
+    });
+  });
+
+  describe('session readiness management', () => {
+    it('should initialize sessionsReady as empty', () => {
+      expect(useCLIStore.getState().sessionsReady).toEqual({});
+    });
+
+    it('should mark session as ready', () => {
+      const store = useCLIStore.getState();
+      store.setSessionReady('lorekeeper', true);
+      
+      expect(useCLIStore.getState().sessionsReady.lorekeeper).toBe(true);
+    });
+
+    it('should mark session as not ready', () => {
+      const store = useCLIStore.getState();
+      store.setSessionReady('lorekeeper', true);
+      store.setSessionReady('lorekeeper', false);
+      
+      expect(useCLIStore.getState().sessionsReady.lorekeeper).toBe(false);
+    });
+
+    it('should check if session is ready', () => {
+      const store = useCLIStore.getState();
+      
+      // Initially not ready
+      expect(store.isSessionReady('lorekeeper')).toBe(false);
+      
+      // After marking ready
+      store.setSessionReady('lorekeeper', true);
+      expect(store.isSessionReady('lorekeeper')).toBe(true);
+    });
+
+    it('should handle multiple agents independently', () => {
+      const store = useCLIStore.getState();
+      store.setSessionReady('lorekeeper', true);
+      store.setSessionReady('blacksmith', false);
+      
+      expect(store.isSessionReady('lorekeeper')).toBe(true);
+      expect(store.isSessionReady('blacksmith')).toBe(false);
+      expect(store.isSessionReady('wizard')).toBe(false);
     });
   });
 

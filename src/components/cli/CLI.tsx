@@ -35,6 +35,7 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
     isVerifyingQuest,
     activeAgent,
     messages,
+    isSessionReady,
     // Use direct store selector for pendingPermission to ensure re-render
     // pendingPermission from useCLI wasn't triggering re-renders
     terminalMode,
@@ -241,6 +242,7 @@ export function CLI({ defaultMinimized = false, defaultHeight = 300 }: CLIProps)
                   messages={messages}
                   isConnected={isConnected}
                   isProcessing={isProcessing}
+                  isSessionReady={isSessionReady}
                   isVerifyingQuest={isVerifyingQuest}
                   currentThought={currentThought}
                   toolCallHistory={toolCallHistory}

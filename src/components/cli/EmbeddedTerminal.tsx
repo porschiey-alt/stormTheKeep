@@ -85,6 +85,7 @@ export function EmbeddedTerminal({
     isConnected,
     isProcessing,
     isVerifyingQuest,
+    isSessionReady,
     activeAgent,
     currentThought,
     currentToolCall,
@@ -209,6 +210,7 @@ export function EmbeddedTerminal({
               messages={messages}
               isConnected={isConnected}
               isProcessing={isProcessing}
+              isSessionReady={isSessionReady}
               isVerifyingQuest={isVerifyingQuest}
               currentThought={currentThought}
               toolCallHistory={toolCallHistory}

@@ -46,6 +46,7 @@ export const useCLIStore = create<CLIStore>()(
     isProcessing: false,
     agentDefinitions: {},
     pendingPermissions: [],
+    sessionsReady: {},
     currentThought: '',
     thoughtBuffer: '',
     currentToolCall: null,
@@ -251,6 +252,19 @@ export const useCLIStore = create<CLIStore>()(
 
     clearPendingPermissions: () => {
       set({ pendingPermissions: [] });
+    },
+
+    setSessionReady: (agentId: AgentId, ready: boolean) => {
+      set((state) => ({
+        sessionsReady: {
+          ...state.sessionsReady,
+          [agentId]: ready,
+        },
+      }));
+    },
+
+    isSessionReady: (agentId: AgentId) => {
+      return get().sessionsReady[agentId] ?? false;
     },
 
     setThoughtChunk: (text: string) => {
