@@ -4,9 +4,10 @@
   "description": "A gamified onboarding experience for developers",
   "type": "module",
   "scripts": {
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:hmr": "cross-env VITE_HMR=true concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client:delayed\"",
+    "dev:hmr": "cross-env VITE_HMR=true concurrently \"npm run dev:server\" \"npm run dev:client:delayed\"",
     "dev:client": "vite",
+    "dev:client:delayed": "node -e \"setTimeout(() => process.exit(0), 7000)\" && vite",
     "dev:server": "tsx watch server/index.ts",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

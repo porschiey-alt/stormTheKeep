@@ -59,7 +59,13 @@ npm install
 npm run dev
 ```
 
-The app will be available at `http://localhost:3000`.
+The app will be available at `http://localhost:7053`.
+
+By default, the development server will automatically open your browser. To disable this behavior, set the `SKIP_BROWSER_LAUNCH` environment variable:
+
+```bash
+SKIP_BROWSER_LAUNCH=true npm run dev
+```
 
 ## 📦 Installation as Submodule
 
