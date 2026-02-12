@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Lock, ChevronRight, CheckCircle } from 'lucide-react';
@@ -9,20 +9,60 @@ import { useConfigStore } from '@/stores/configStore';
 import { useTheme } from '@/hooks/useTheme';
 import { getThemeMainArt, getThemeArtForAgent } from '@/art';
 import { AgentPortrait } from '@/components/party';
+import { FTUEGlow, CongratulationsModal } from '@/components/ftue';
 import type { AgentId } from '@/types/agent';
 
 export default function HubScreen() {
   useEffect(() => { document.title = 'Storm the Keep: Party'; }, []);
   const navigate = useNavigate();
-  const { party } = useGameStore();
+  const { party, ftue, markLorekeeperSeen, markSecondAgentUnlocked, completeFTUE } = useGameStore();
   const { config } = useConfigStore();
   const { getAgentProgress } = useQuest();
   const { allAgents, getAgentLevel } = useParty();
   const { currentTheme } = useTheme();
+  
+  const [showCongrats, setShowCongrats] = useState(false);
+  const [congratsData, setCongratsData] = useState({ title: '', message: '' });
 
   const handleAgentClick = (agentId: AgentId) => {
+    // Mark lorekeeper as seen when first clicked
+    if (agentId === 'lorekeeper' && !ftue.hasSeenLorekeeper) {
+      markLorekeeperSeen();
+    }
     navigate(`/agent/${agentId}`);
   };
+  
+  // Check if we should show the second agent glow (after unlocking blacksmith or second agent)
+  const shouldGlowSecondAgent = ftue.hasUnlockedSecondAgent && !ftue.completedFTUE;
+  
+  // Determine which agent should glow for FTUE
+  const secondAgent = allAgents.find(a => a.id !== 'lorekeeper' && a.isUnlocked);
+  
+  const handleCloseCongrats = () => {
+    setShowCongrats(false);
+    completeFTUE();
+  };
+  
+  // Check for newly unlocked agents to show congratulations
+  useEffect(() => {
+    const unlockedCount = party.unlockedAgents.length;
+    
+    // Show congrats when second agent is unlocked (blacksmith or any non-lorekeeper)
+    if (unlockedCount >= 2 && !ftue.hasUnlockedSecondAgent && !ftue.completedFTUE) {
+      const newAgent = allAgents.find(a => a.id !== 'lorekeeper' && a.isUnlocked);
+      if (newAgent) {
+        markSecondAgentUnlocked();
+        setCongratsData({
+          title: 'New Agent Unlocked!',
+          message: `Congratulations! ${newAgent.name} has joined your party. They're ready to help you on your journey!`,
+        });
+        setShowCongrats(true);
+      }
+    }
+    // Note: allAgents is from useParty() hook and changes based on unlocked state
+    // markSecondAgentUnlocked is a stable Zustand action and doesn't need to be in deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [party.unlockedAgents.length, ftue.hasUnlockedSecondAgent, ftue.completedFTUE]);
 
   return (
     <div className="space-y-8">
@@ -79,25 +119,30 @@ export default function HubScreen() {
           const level = getAgentLevel(agent.id);
           const agentArt = getThemeArtForAgent(currentTheme, agent.id);
           const isComplete = progress.percentage === 100;
+          
+          // Determine if this agent should glow
+          const shouldGlow = 
+            (agent.id === 'lorekeeper' && !ftue.hasSeenLorekeeper && agent.isUnlocked) ||
+            (shouldGlowSecondAgent && agent.id === secondAgent?.id);
 
           return (
-            <motion.div
-              key={agent.id}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.1 }}
-              whileHover={agent.isUnlocked ? { scale: 1.02, y: -4 } : {}}
-              whileTap={agent.isUnlocked ? { scale: 0.98 } : {}}
-              onClick={() => agent.isUnlocked && handleAgentClick(agent.id)}
-              className={`
-                fantasy-panel p-0 overflow-hidden rounded-xl cursor-pointer
-                transition-all duration-300
-                ${agent.isUnlocked
-                  ? 'hover:border-arcane-500/50 hover:shadow-outer-glow'
-                  : 'opacity-60 cursor-not-allowed'}
-                ${agent.isActive ? 'ring-2 ring-arcane-400' : ''}
-              `}
-            >
+            <FTUEGlow key={agent.id} enabled={shouldGlow}>
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
+                whileHover={agent.isUnlocked ? { scale: 1.02, y: -4 } : {}}
+                whileTap={agent.isUnlocked ? { scale: 0.98 } : {}}
+                onClick={() => agent.isUnlocked && handleAgentClick(agent.id)}
+                className={`
+                  fantasy-panel p-0 overflow-hidden rounded-xl cursor-pointer
+                  transition-all duration-300
+                  ${agent.isUnlocked
+                    ? 'hover:border-arcane-500/50 hover:shadow-outer-glow'
+                    : 'opacity-60 cursor-not-allowed'}
+                  ${agent.isActive ? 'ring-2 ring-arcane-400' : ''}
+                `}
+              >
               {/* Agent Banner */}
               <div
                 className="h-24 bg-cover bg-center bg-no-repeat relative"
@@ -174,6 +219,7 @@ export default function HubScreen() {
                 )}
               </div>
             </motion.div>
+            </FTUEGlow>
           );
         })}
       </div>
@@ -237,6 +283,14 @@ export default function HubScreen() {
           </div>
         </div>
       </motion.div>
+      
+      {/* Congratulations Modal */}
+      <CongratulationsModal
+        isOpen={showCongrats}
+        onClose={handleCloseCongrats}
+        title={congratsData.title}
+        message={congratsData.message}
+      />
     </div>
   );
 }

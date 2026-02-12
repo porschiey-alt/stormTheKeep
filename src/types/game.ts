@@ -18,6 +18,15 @@ export interface PartyState {
 // UI state
 export type ScreenType = 'intro' | 'hub' | 'quest' | 'party' | 'settings';
 
+// First Time User Experience state
+export interface FTUEState {
+  hasSeenLorekeeper: boolean;
+  hasClickedFirstQuest: boolean;
+  hasStartedFirstQuest: boolean;
+  hasUnlockedSecondAgent: boolean;
+  completedFTUE: boolean;
+}
+
 export interface UIState {
   currentScreen: ScreenType;
   dialogOpen: boolean;
@@ -49,6 +58,7 @@ export interface GameState {
   party: PartyState;
   quests: import('./quest').QuestState;
   ui: UIState;
+  ftue: FTUEState;
 }
 
 // Initial state
@@ -85,4 +95,12 @@ export const INITIAL_UI: UIState = {
     protege: false,
     wizard: false,
   },
+};
+
+export const INITIAL_FTUE: FTUEState = {
+  hasSeenLorekeeper: false,
+  hasClickedFirstQuest: false,
+  hasStartedFirstQuest: false,
+  hasUnlockedSecondAgent: false,
+  completedFTUE: false,
 };

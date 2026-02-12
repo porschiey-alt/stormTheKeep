@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronRight, CheckCircle, Circle, Lock, Scroll, Sparkles } from 'lucide-react';
 import { useQuest } from '@/hooks/useQuest';
+import { useGameStore } from '@/stores/gameStore';
+import { FTUEGlow } from '@/components/ftue';
 import type { Quest } from '@/types/quest';
 import QuestDetailPanel from './QuestDetailPanel';
 
@@ -12,6 +14,7 @@ interface QuestSidebarProps {
 export default function QuestSidebar({ quests }: QuestSidebarProps) {
   const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
   const { questState, isQuestAvailable, isQuestCompleted } = useQuest();
+  const { ftue, markFirstQuestClicked } = useGameStore();
 
   // Find active quest by checking questState.current against this agent's quests
   const activeQuest = questState.current
@@ -21,11 +24,16 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
   // Check if any quest for this agent has been started (has progress)
   const hasStartedAnyQuest = quests.some(q => !!questState.progress[q.id]);
 
-  const handleQuestClick = (quest: Quest) => {
+  const handleQuestClick = (quest: Quest, isFirstQuest: boolean) => {
     const available = isQuestAvailable(quest.id);
     const completed = isQuestCompleted(quest.id);
     if (available || completed) {
       setSelectedQuest(quest);
+      
+      // Mark first quest clicked if this is the first available quest
+      if (isFirstQuest && !ftue.hasClickedFirstQuest) {
+        markFirstQuestClicked();
+      }
     }
   };
 
@@ -44,7 +52,7 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
               <>
                 <p className="text-xs text-parchment-500 mb-2">Active Quest</p>
                 <button
-                  onClick={() => handleQuestClick(activeQuest)}
+                  onClick={() => handleQuestClick(activeQuest, false)}
                   className="w-full fantasy-panel p-3 hover:bg-stone-700/50 transition-colors text-left"
                 >
                   <div className="flex items-start gap-2">
@@ -84,26 +92,30 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
               All Quests ({quests.length})
             </p>
             <div className="space-y-2">
-              {quests.map((quest) => {
+              {quests.map((quest, questIndex) => {
                 const isAvailable = isQuestAvailable(quest.id);
                 const isCompleted = isQuestCompleted(quest.id);
                 const canInteract = isAvailable || isCompleted;
+                
+                // First available quest should glow
+                const isFirstAvailableQuest = questIndex === 0 && isAvailable && !isCompleted;
+                const shouldGlow = isFirstAvailableQuest && ftue.hasSeenLorekeeper && !ftue.hasClickedFirstQuest;
 
                 return (
-                  <button
-                    key={quest.id}
-                    onClick={() => handleQuestClick(quest)}
-                    disabled={!canInteract}
-                    className={`
-                      w-full flex items-center gap-2 p-2 rounded-lg text-left transition-colors
-                      ${isCompleted
-                        ? 'bg-green-900/20 border border-green-700/30 hover:bg-green-900/30'
-                        : isAvailable
-                          ? 'bg-stone-700/30 border border-stone-600/30 hover:bg-stone-700/50'
-                          : 'bg-stone-800/20 border border-stone-700/20 opacity-50 cursor-not-allowed'
-                      }
-                    `}
-                  >
+                  <FTUEGlow key={quest.id} enabled={shouldGlow}>
+                    <button
+                      onClick={() => handleQuestClick(quest, isFirstAvailableQuest)}
+                      disabled={!canInteract}
+                      className={`
+                        w-full flex items-center gap-2 p-2 rounded-lg text-left transition-colors
+                        ${isCompleted
+                          ? 'bg-green-900/20 border border-green-700/30 hover:bg-green-900/30'
+                          : isAvailable
+                            ? 'bg-stone-700/30 border border-stone-600/30 hover:bg-stone-700/50'
+                            : 'bg-stone-800/20 border border-stone-700/20 opacity-50 cursor-not-allowed'
+                        }
+                      `}
+                    >
                     <div className={`
                       w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0
                       ${isCompleted
@@ -132,6 +144,7 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
                       <ChevronRight size={14} className="text-parchment-400 flex-shrink-0" />
                     )}
                   </button>
+                  </FTUEGlow>
                 );
               })}
             </div>

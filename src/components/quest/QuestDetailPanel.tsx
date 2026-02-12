@@ -22,6 +22,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useTheme } from '@/hooks/useTheme';
 import { getThemeArtForId } from '@/art';
 import { FeedbackButton } from '@/components/feedback/FeedbackButton';
+import { FTUEGlow } from '@/components/ftue';
 import type { Quest, QuestObjective, ResourceLink, VerificationResult } from '@/types/quest';
 
 const resourceIcons = {
@@ -97,8 +98,14 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
     }
   };
 
+  const { ftue, markFirstQuestStarted } = useGameStore();
+
   const handleStartQuest = () => {
     startQuest(quest.id);
+    // Mark first quest started for FTUE
+    if (!ftue.hasStartedFirstQuest) {
+      markFirstQuestStarted();
+    }
   };
 
   const handleVerifyQuest = async () => {
@@ -355,13 +362,15 @@ export default function QuestDetailPanel({ quest, isCompleted }: QuestDetailPane
       {!isCompleted && (
         <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-stone-700">
           {!isStarted ? (
-            <button
-              onClick={handleStartQuest}
-              className="fantasy-button-arcane flex items-center gap-2"
-            >
-              <Play size={16} />
-              Start Quest
-            </button>
+            <FTUEGlow enabled={ftue.hasClickedFirstQuest && !ftue.hasStartedFirstQuest}>
+              <button
+                onClick={handleStartQuest}
+                className="fantasy-button-arcane flex items-center gap-2"
+              >
+                <Play size={16} />
+                Start Quest
+              </button>
+            </FTUEGlow>
           ) : (
             <>
               <button

@@ -6,7 +6,8 @@ import type {
   Player, 
   PartyState, 
   UIState, 
-  DialogContent 
+  DialogContent,
+  FTUEState 
 } from '@/types/game';
 import type { AgentId } from '@/types/agent';
 import type { QuestState } from '@/types/quest';
@@ -17,6 +18,7 @@ interface GameStore {
   party: PartyState;
   quests: QuestState;
   ui: UIState;
+  ftue: FTUEState;
   hasCheckedCopilotLogin: boolean;
   
   // Player actions
@@ -44,6 +46,13 @@ interface GameStore {
   toggleAnimations: () => void;
   setAgentNotification: (agentId: AgentId, hasNotification: boolean) => void;
   clearAgentNotification: (agentId: AgentId) => void;
+  
+  // FTUE actions
+  markLorekeeperSeen: () => void;
+  markFirstQuestClicked: () => void;
+  markFirstQuestStarted: () => void;
+  markSecondAgentUnlocked: () => void;
+  completeFTUE: () => void;
   
   // Copilot actions
   markCopilotLoginChecked: () => void;
@@ -94,6 +103,14 @@ const initialUIState: UIState = {
   },
 };
 
+const initialFTUEState: FTUEState = {
+  hasSeenLorekeeper: false,
+  hasClickedFirstQuest: false,
+  hasStartedFirstQuest: false,
+  hasUnlockedSecondAgent: false,
+  completedFTUE: false,
+};
+
 // Calculate level from XP (simple formula: level = floor(sqrt(xp / 100)) + 1)
 const calculateLevel = (xp: number): number => {
   return Math.floor(Math.sqrt(xp / 100)) + 1;
@@ -107,6 +124,7 @@ export const useGameStore = create<GameStore>()(
       party: initialPartyState,
       quests: initialQuestState,
       ui: initialUIState,
+      ftue: initialFTUEState,
       hasCheckedCopilotLogin: false,
       
       // Player actions
@@ -358,6 +376,42 @@ export const useGameStore = create<GameStore>()(
         },
       })),
       
+      // FTUE actions
+      markLorekeeperSeen: () => set((state) => ({
+        ftue: {
+          ...state.ftue,
+          hasSeenLorekeeper: true,
+        },
+      })),
+      
+      markFirstQuestClicked: () => set((state) => ({
+        ftue: {
+          ...state.ftue,
+          hasClickedFirstQuest: true,
+        },
+      })),
+      
+      markFirstQuestStarted: () => set((state) => ({
+        ftue: {
+          ...state.ftue,
+          hasStartedFirstQuest: true,
+        },
+      })),
+      
+      markSecondAgentUnlocked: () => set((state) => ({
+        ftue: {
+          ...state.ftue,
+          hasUnlockedSecondAgent: true,
+        },
+      })),
+      
+      completeFTUE: () => set((state) => ({
+        ftue: {
+          ...state.ftue,
+          completedFTUE: true,
+        },
+      })),
+      
       // Login tracking actions
       markCopilotLoginChecked: () => set({
         hasCheckedCopilotLogin: true,
@@ -377,6 +431,7 @@ export const useGameStore = create<GameStore>()(
           party: initialPartyState,
           quests: initialQuestState,
           ui: { ...initialUIState, currentScreen: 'intro' },
+          ftue: initialFTUEState,
           hasCheckedCopilotLogin: false,
         });
       },
@@ -388,6 +443,7 @@ export const useGameStore = create<GameStore>()(
         player: state.player,
         party: state.party,
         quests: state.quests,
+        ftue: state.ftue,
         hasCheckedCopilotLogin: state.hasCheckedCopilotLogin,
         ui: {
           soundEnabled: state.ui.soundEnabled,
@@ -402,6 +458,10 @@ export const useGameStore = create<GameStore>()(
         return {
           ...currentState,
           ...persisted,
+          ftue: {
+            ...currentState.ftue,
+            ...(persisted.ftue ?? {}),
+          },
           ui: {
             ...currentState.ui,
             ...(persisted.ui ?? {}),

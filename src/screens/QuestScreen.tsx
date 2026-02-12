@@ -21,6 +21,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useQuest } from '@/hooks/useQuest';
 import { getArtForId } from '@/art';
 import { FeedbackButton } from '@/components/feedback/FeedbackButton';
+import { FTUEGlow } from '@/components/ftue';
 import type { QuestObjective, ResourceLink, VerificationResult } from '@/types/quest';
 
 const resourceIcons = {
@@ -41,7 +42,7 @@ export default function QuestScreen() {
     isQuestCompleted
   } = useQuest();
 
-  const openDialog = useGameStore((s) => s.openDialog);
+  const { ftue, markFirstQuestStarted, openDialog } = useGameStore();
 
   const [showHints, setShowHints] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -77,6 +78,11 @@ export default function QuestScreen() {
   const handleStartQuest = () => {
     if (questId) {
       startQuest(questId);
+      
+      // Mark first quest started for FTUE
+      if (!ftue.hasStartedFirstQuest) {
+        markFirstQuestStarted();
+      }
     }
   };
 
@@ -358,13 +364,15 @@ export default function QuestScreen() {
               className="flex flex-col gap-4"
             >
               {!progress ? (
-                <button
-                  onClick={handleStartQuest}
-                  className="fantasy-button-arcane flex items-center gap-2"
-                >
-                  <Play size={18} />
-                  Start Quest
-                </button>
+                <FTUEGlow enabled={ftue.hasClickedFirstQuest && !ftue.hasStartedFirstQuest}>
+                  <button
+                    onClick={handleStartQuest}
+                    className="fantasy-button-arcane flex items-center gap-2"
+                  >
+                    <Play size={18} />
+                    Start Quest
+                  </button>
+                </FTUEGlow>
               ) : (
                 <>
                   <div className="flex gap-4">

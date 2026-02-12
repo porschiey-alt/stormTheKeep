@@ -17,7 +17,7 @@ export default function IntroScreen() {
     if (name.trim()) {
       setPlayerName(name.trim());
       unlockAgent('lorekeeper');
-      navigate('/party');
+      navigate('/');
     }
   };
 
