@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronRight, CheckCircle, Circle, Lock, Scroll, Sparkles } from 'lucide-react';
+import { X, ChevronRight, CheckCircle, Circle, Lock, Scroll, Sparkles, Pin, PinOff } from 'lucide-react';
 import { useQuest } from '@/hooks/useQuest';
 import { useGameStore } from '@/stores/gameStore';
 import { FTUEGlow } from '@/components/ftue';
@@ -14,7 +14,9 @@ interface QuestSidebarProps {
 export default function QuestSidebar({ quests }: QuestSidebarProps) {
   const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
   const { questState, isQuestAvailable, isQuestCompleted } = useQuest();
-  const { ftue, markFirstQuestClicked } = useGameStore();
+  const { ftue, markFirstQuestClicked, ui, toggleQuestDetailPin } = useGameStore();
+
+  const isPinned = ui.questDetailPinned;
 
   // Find active quest by checking questState.current against this agent's quests
   const activeQuest = questState.current
@@ -36,6 +38,55 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
       }
     }
   };
+
+  const handleClose = () => {
+    setSelectedQuest(null);
+    if (isPinned) {
+      toggleQuestDetailPin();
+    }
+  };
+
+  const handlePin = () => {
+    toggleQuestDetailPin();
+  };
+
+  // Shared panel content
+  const renderPanelContent = () => (
+    <>
+      {/* Header */}
+      <div className="sticky top-0 bg-stone-900/95 border-b border-arcane-700/30 p-4 flex items-center justify-between z-10">
+        <h2 className="font-medieval text-xl text-arcane-400">
+          Quest Details
+        </h2>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={handlePin}
+            className={`p-2 transition-colors ${isPinned ? 'text-arcane-400 hover:text-arcane-300' : 'text-parchment-400 hover:text-arcane-400'}`}
+            title={isPinned ? 'Unpin panel' : 'Pin panel to sidebar'}
+          >
+            {isPinned ? <PinOff size={18} /> : <Pin size={18} />}
+          </button>
+          <button
+            onClick={handleClose}
+            className="p-2 text-parchment-400 hover:text-arcane-400 transition-colors"
+            title="Close"
+          >
+            <X size={20} />
+          </button>
+        </div>
+      </div>
+
+      {/* Quest Content */}
+      <div className="p-6">
+        {selectedQuest && (
+          <QuestDetailPanel 
+            quest={selectedQuest}
+            isCompleted={isQuestCompleted(selectedQuest.id)}
+          />
+        )}
+      </div>
+    </>
+  );
 
   return (
     <>
@@ -152,9 +203,16 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
         </div>
       </aside>
 
-      {/* Quest Detail Panel - Overlay */}
+      {/* Pinned Detail Panel - inline layout alongside quest sidebar */}
+      {isPinned && selectedQuest && (
+        <div className="w-[500px] fantasy-panel border-r-2 border-arcane-700/50 overflow-y-auto flex-shrink-0 flex flex-col">
+          {renderPanelContent()}
+        </div>
+      )}
+
+      {/* Floating Detail Panel - overlay (when not pinned) */}
       <AnimatePresence>
-        {selectedQuest && (
+        {!isPinned && selectedQuest && (
           <>
             {/* Backdrop */}
             <motion.div
@@ -173,27 +231,7 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
               className="fixed left-0 top-0 bottom-0 w-[600px] z-50 fantasy-panel border-r-2 border-arcane-700/50 overflow-y-auto"
             >
-              {/* Close Button */}
-              <div className="sticky top-0 bg-stone-900/95 border-b border-arcane-700/30 p-4 flex items-center justify-between z-10">
-                <h2 className="font-medieval text-xl text-arcane-400">
-                  Quest Details
-                </h2>
-                <button
-                  onClick={() => setSelectedQuest(null)}
-                  className="p-2 text-parchment-400 hover:text-arcane-400 transition-colors"
-                  title="Close"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              {/* Quest Content */}
-              <div className="p-6">
-                <QuestDetailPanel 
-                  quest={selectedQuest}
-                  isCompleted={isQuestCompleted(selectedQuest.id)}
-                />
-              </div>
+              {renderPanelContent()}
             </motion.div>
           </>
         )}

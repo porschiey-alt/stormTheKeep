@@ -38,6 +38,7 @@ const resetStore = () => {
       sidebarCollapsed: false,
       soundEnabled: true,
       animationsEnabled: true,
+      questDetailPinned: false,
       agentNotifications: {
         lorekeeper: false,
         blacksmith: false,

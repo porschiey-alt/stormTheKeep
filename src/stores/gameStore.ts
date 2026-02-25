@@ -50,6 +50,7 @@ interface GameStore {
   toggleSidebar: () => void;
   toggleSound: () => void;
   toggleAnimations: () => void;
+  toggleQuestDetailPin: () => void;
   setAgentNotification: (agentId: AgentId, hasNotification: boolean) => void;
   clearAgentNotification: (agentId: AgentId) => void;
   
@@ -109,6 +110,7 @@ const initialUIState: UIState = {
   sidebarCollapsed: false,
   soundEnabled: true,
   animationsEnabled: true,
+  questDetailPinned: false,
   agentNotifications: {
     lorekeeper: false,
     blacksmith: false,
@@ -372,6 +374,13 @@ export const useGameStore = create<GameStore>()(
         },
       })),
       
+      toggleQuestDetailPin: () => set((state) => ({
+        ui: {
+          ...state.ui,
+          questDetailPinned: !state.ui.questDetailPinned,
+        },
+      })),
+      
       setAgentNotification: (agentId, hasNotification) => set((state) => ({
         ui: {
           ...state.ui,
@@ -482,6 +491,7 @@ export const useGameStore = create<GameStore>()(
           soundEnabled: state.ui.soundEnabled,
           animationsEnabled: state.ui.animationsEnabled,
           sidebarCollapsed: state.ui.sidebarCollapsed,
+          questDetailPinned: state.ui.questDetailPinned,
           agentNotifications: state.ui.agentNotifications,
         },
       }),

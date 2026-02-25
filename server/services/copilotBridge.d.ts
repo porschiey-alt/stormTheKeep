@@ -96,7 +96,7 @@ export declare class CopilotBridge extends EventEmitter {
     checkCopilotAvailable(): Promise<boolean>;
     /**
      * Check if Copilot CLI is authenticated/logged in
-     * Checks environment variables and gh auth status
+     * Checks Copilot CLI config, environment variables, and gh auth status (in that order)
      */
     checkCopilotLoggedIn(): Promise<{
         loggedIn: boolean;

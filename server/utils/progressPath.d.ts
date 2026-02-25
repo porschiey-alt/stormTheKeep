@@ -18,19 +18,29 @@ export declare function ensureProgressDir(): Promise<void>;
  */
 export declare function readProgress(): Promise<object | null>;
 /**
- * Write progress data to the filesystem using atomic write.
- * Writes to a temporary file first, then renames to prevent corruption
- * from concurrent writes or process crashes.
+ * Write progress data to the filesystem using atomic write with serialization.
  *
- * On Windows, fs.rename() cannot overwrite existing files, so we delete
- * the destination file first if it exists (EPERM error workaround).
+ * Uses a write mutex to prevent concurrent filesystem operations that cause
+ * EPERM errors on Windows. When multiple writes arrive simultaneously:
+ * - The first write executes immediately
+ * - Subsequent writes are coalesced — only the latest data is queued
+ * - When the active write completes, it drains the queue with the latest data
+ *
+ * Each write is atomic: data is written to a unique temp file, then renamed
+ * over the destination. On modern Node.js/Windows, fs.rename() uses
+ * MoveFileEx(MOVEFILE_REPLACE_EXISTING) which atomically overwrites.
  */
 export declare function writeProgress(data: object): Promise<void>;
+/**
+ * Reset write mutex state. Exported only for testing.
+ */
+export declare function _resetWriteState(): void;
 declare const _default: {
     getProgressDir: typeof getProgressDir;
     getProgressFilePath: typeof getProgressFilePath;
     ensureProgressDir: typeof ensureProgressDir;
     readProgress: typeof readProgress;
     writeProgress: typeof writeProgress;
+    _resetWriteState: typeof _resetWriteState;
 };
 export default _default;
