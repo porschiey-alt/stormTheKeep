@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronRight, CheckCircle, Circle, Lock, Scroll, Sparkles, Pin, PinOff } from 'lucide-react';
 import { useQuest } from '@/hooks/useQuest';
@@ -12,9 +12,8 @@ interface QuestSidebarProps {
 }
 
 export default function QuestSidebar({ quests }: QuestSidebarProps) {
-  const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
   const { questState, isQuestAvailable, isQuestCompleted } = useQuest();
-  const { ftue, markFirstQuestClicked, ui, toggleQuestDetailPin } = useGameStore();
+  const { ftue, markFirstQuestClicked, ui, toggleQuestDetailPin, setQuestPanelOpen } = useGameStore();
 
   const isPinned = ui.questDetailPinned;
 
@@ -22,6 +21,33 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
   const activeQuest = questState.current
     ? quests.find(q => q.id === questState.current && !isQuestCompleted(q.id))
     : null;
+
+  // Auto-select the active quest on mount so objectives are immediately visible
+  const [selectedQuest, setSelectedQuest] = useState<Quest | null>(() => {
+    if (questState.current) {
+      const active = quests.find(q => q.id === questState.current && !isQuestCompleted(q.id));
+      return active ?? null;
+    }
+    return null;
+  });
+
+  const currentQuestId = questState.current;
+
+  // When active quest changes externally (quest started/completed), update selection
+  useEffect(() => {
+    if (!currentQuestId) return;
+
+    setSelectedQuest(prev => {
+      if (prev) return prev;
+      const active = quests.find(q => q.id === currentQuestId && !isQuestCompleted(q.id));
+      return active ?? null;
+    });
+  }, [currentQuestId, quests, isQuestCompleted]);
+
+  // Sync panel open state to store so parent layout can react
+  useEffect(() => {
+    setQuestPanelOpen(selectedQuest !== null);
+  }, [selectedQuest, setQuestPanelOpen]);
 
   // Check if any quest for this agent has been started (has progress)
   const hasStartedAnyQuest = quests.some(q => !!questState.progress[q.id]);
@@ -41,9 +67,6 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
 
   const handleClose = () => {
     setSelectedQuest(null);
-    if (isPinned) {
-      toggleQuestDetailPin();
-    }
   };
 
   const handlePin = () => {
@@ -121,6 +144,26 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
                     <ChevronRight size={16} className="text-parchment-400 flex-shrink-0" />
                   </div>
                 </button>
+                {/* Inline objectives summary */}
+                {activeQuest.objectives && (
+                  <div className="mt-2 space-y-1 pl-2">
+                    {activeQuest.objectives.map((obj) => {
+                      const done = questState.progress[activeQuest.id]?.objectiveProgress[obj.id] || false;
+                      return (
+                        <div key={obj.id} className="flex items-center gap-2 text-xs">
+                          {done ? (
+                            <CheckCircle size={12} className="text-green-400 flex-shrink-0" />
+                          ) : (
+                            <Circle size={12} className="text-parchment-500 flex-shrink-0" />
+                          )}
+                          <span className={done ? 'text-green-400 line-through' : 'text-parchment-400'}>
+                            {obj.description}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </>
             ) : !hasStartedAnyQuest ? (
               <>
@@ -203,26 +246,21 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
         </div>
       </aside>
 
-      {/* Pinned Detail Panel - inline layout alongside quest sidebar */}
-      {isPinned && selectedQuest && (
-        <div className="w-[500px] fantasy-panel border-r-2 border-arcane-700/50 overflow-y-auto flex-shrink-0 flex flex-col">
-          {renderPanelContent()}
-        </div>
-      )}
-
-      {/* Floating Detail Panel - overlay (when not pinned) */}
+      {/* Quest Detail Panel - always overlays from left, never squishes layout */}
       <AnimatePresence>
-        {!isPinned && selectedQuest && (
+        {selectedQuest && (
           <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSelectedQuest(null)}
-              className="fixed inset-0 bg-black/60 z-40"
-            />
-            
+            {/* Backdrop - only when unpinned so clicking outside dismisses */}
+            {!isPinned && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setSelectedQuest(null)}
+                className="fixed inset-0 bg-black/60 z-40"
+              />
+            )}
+
             {/* Panel */}
             <motion.div
               initial={{ x: -400, opacity: 0 }}

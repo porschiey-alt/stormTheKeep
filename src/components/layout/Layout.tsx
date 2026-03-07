@@ -1,5 +1,5 @@
 import { ReactNode, useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useGameStore } from '@/stores/gameStore';
 import { useConfigStore } from '@/stores/configStore';
 import { useQuest } from '@/hooks/useQuest';
@@ -17,6 +17,8 @@ export default function Layout({ children }: LayoutProps) {
   const { config } = useConfigStore();
   const { allAgents } = useParty();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isFluidLayout = location.pathname.startsWith('/agent/');
   
   // This hook includes a useEffect that syncs agent unlocks on mount
   // to fix any missing unlocks from before bug fixes
@@ -56,7 +58,7 @@ export default function Layout({ children }: LayoutProps) {
       <Header repoName={config?.repo.name || 'Storm the Keep'} />
       
       <main className="flex-1 overflow-auto p-6">
-        <div className="max-w-7xl mx-auto">
+        <div className={isFluidLayout ? '' : 'max-w-7xl mx-auto'}>
           {children}
         </div>
       </main>
