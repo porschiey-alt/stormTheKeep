@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import type { AgentId } from '@/types/agent';
 import type { CLIMessage, AgentDefinition, CLIState, CLIActions, PermissionRequest } from '@/types/cli';
 import { useGameStore } from './gameStore';
@@ -9,6 +10,9 @@ const generateId = () => `msg_${Date.now()}_${Math.random().toString(36).substri
 
 // Sentence ending regex - matches ., !, or ? optionally followed by closing quotes/parentheses, then space or end of string
 const SENTENCE_END_REGEX = /[.!?](?:["')])?(?:\s|$)/;
+
+// Max messages to persist per agent session to stay within localStorage limits
+const MAX_PERSISTED_MESSAGES_PER_AGENT = 200;
 
 // Tool call info for status display
 interface ToolCallInfo {
@@ -38,6 +42,7 @@ interface CLIStore extends CLIState, CLIActions {
 }
 
 export const useCLIStore = create<CLIStore>()(
+  persist(
   (set, get) => ({
     // Initial state
     activeAgent: null,
@@ -325,7 +330,63 @@ export const useCLIStore = create<CLIStore>()(
     setVerifyingQuest: (verifying: boolean) => {
       set({ isVerifyingQuest: verifying });
     },
-  })
+  }),
+  {
+    name: 'stk-cli-sessions',
+    storage: createJSONStorage(() => localStorage),
+    partialize: (state) => {
+      // Prune messages per agent to stay within localStorage limits
+      const prunedSessions: typeof state.sessions = {};
+      for (const [agentId, session] of Object.entries(state.sessions)) {
+        if (!session) continue;
+        prunedSessions[agentId as AgentId] = {
+          ...session,
+          messages: session.messages.slice(-MAX_PERSISTED_MESSAGES_PER_AGENT),
+        };
+      }
+      return {
+        sessions: prunedSessions,
+        activeAgent: state.activeAgent,
+      };
+    },
+    merge: (persistedState, currentState) => {
+      const persisted = persistedState as Partial<CLIStore> | undefined;
+      if (!persisted) return currentState;
+
+      // Revive Date objects from ISO strings (JSON.parse produces strings, not Dates)
+      const revivedSessions: typeof currentState.sessions = {};
+      if (persisted.sessions) {
+        for (const [agentId, session] of Object.entries(persisted.sessions)) {
+          if (!session) continue;
+          revivedSessions[agentId as AgentId] = {
+            ...session,
+            lastActive: new Date(session.lastActive as unknown as string),
+            messages: session.messages.map(msg => ({
+              ...msg,
+              timestamp: new Date(msg.timestamp as unknown as string),
+            })),
+          };
+        }
+      }
+
+      return {
+        ...currentState,
+        sessions: Object.keys(revivedSessions).length > 0 ? revivedSessions : currentState.sessions,
+        activeAgent: persisted.activeAgent ?? currentState.activeAgent,
+        // Don't restore transient connection/processing state
+        isConnected: false,
+        isProcessing: false,
+        pendingPermissions: [],
+        currentThought: '',
+        thoughtBuffer: '',
+        currentToolCall: null,
+        toolCallHistory: [],
+        isVerifyingQuest: false,
+        sessionsReady: {},
+      };
+    },
+  }
+  )
 );
 
 // Selector hooks for common state slices

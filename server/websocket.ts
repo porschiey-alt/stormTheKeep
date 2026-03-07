@@ -586,6 +586,16 @@ export async function initWebSocket(server: Server): Promise<WebSocketServer> {
             break;
           }
           
+          case 'restore-quest-context': {
+            const { questId, objectiveProgress } = message.payload as {
+              questId: string;
+              objectiveProgress: Record<string, boolean>;
+            };
+            const completedCount = Object.values(objectiveProgress).filter(Boolean).length;
+            console.log(`[QuestContext] Client restored quest context: quest=${questId}, completed=${completedCount} objectives`);
+            break;
+          }
+          
           default:
             console.log('Unknown message type:', message.type);
         }
