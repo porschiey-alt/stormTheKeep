@@ -3,28 +3,49 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useGameStore } from '@/stores/gameStore';
 import { useConfigStore } from '@/stores/configStore';
-import { Sword, Shield, Scroll } from 'lucide-react';
+import { Sword, Shield, Scroll, Compass } from 'lucide-react';
 import { questArtCollection, mainart } from '@/art';
+import { AGENT_UNLOCK_ORDER } from '@/types/agent';
+import { telemetry } from '@/services/telemetry';
 
 export default function IntroScreen() {
-  const [step, setStep] = useState<'welcome' | 'name' | 'story'>('welcome');
+  const [step, setStep] = useState<'welcome' | 'name' | 'pathChoice' | 'story'>('welcome');
   const [name, setName] = useState('');
-  const { setPlayerName, unlockAgent } = useGameStore();
+  const { setPlayerName, unlockAgent, setLearningPath, completeFTUE } = useGameStore();
   const { config } = useConfigStore();
   const navigate = useNavigate();
 
   const handleStart = () => {
     if (name.trim()) {
       setPlayerName(name.trim());
+      setLearningPath('guided');
       unlockAgent('lorekeeper');
+      telemetry.trackEvent({
+        name: 'LearningPathSelected',
+        properties: { path: 'guided', userId: name.trim() },
+      });
       navigate('/');
     }
   };
 
-  // Use different backgrounds for each step to add visual variety
-  const stepBackgrounds = {
+  const handleStartExplorer = () => {
+    if (name.trim()) {
+      setPlayerName(name.trim());
+      setLearningPath('explorer');
+      AGENT_UNLOCK_ORDER.forEach(agentId => unlockAgent(agentId));
+      completeFTUE();
+      telemetry.trackEvent({
+        name: 'LearningPathSelected',
+        properties: { path: 'explorer', userId: name.trim() },
+      });
+      navigate('/');
+    }
+  };
+
+  const stepBackgrounds: Record<string, string> = {
     welcome: mainart,
     name: questArtCollection[4], // forest - thoughtful
+    pathChoice: questArtCollection[2], // cliffside - crossroads
     story: questArtCollection[5], // keepCamp - beginning of journey
   };
 
@@ -124,7 +145,7 @@ export default function IntroScreen() {
                   className="fantasy-input w-full text-center text-xl mb-6"
                   maxLength={30}
                   autoFocus
-                  onKeyDown={(e) => e.key === 'Enter' && name.trim() && setStep('story')}
+                  onKeyDown={(e) => e.key === 'Enter' && name.trim() && setStep('pathChoice')}
                 />
                 <p className="text-parchment-400 text-sm">
                   This name will be remembered throughout your journey.
@@ -141,7 +162,7 @@ export default function IntroScreen() {
                   Back
                 </motion.button>
                 <motion.button
-                  onClick={() => setStep('story')}
+                  onClick={() => setStep('pathChoice')}
                   disabled={!name.trim()}
                   className="fantasy-button-arcane disabled:opacity-50 disabled:cursor-not-allowed"
                   whileHover={{ scale: name.trim() ? 1.05 : 1 }}
@@ -150,6 +171,77 @@ export default function IntroScreen() {
                   Continue
                 </motion.button>
               </div>
+            </motion.div>
+          )}
+
+          {step === 'pathChoice' && (
+            <motion.div
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              className="text-center"
+            >
+              <h2 className="font-medieval text-3xl text-arcane-400 mb-6 drop-shadow-lg">
+                Choose Your Path
+              </h2>
+
+              <div className="fantasy-panel p-8 mb-8 backdrop-blur-sm bg-stone-900/80">
+                <p className="text-parchment-200 text-lg mb-8">
+                  How would you like to explore {config?.repo.name || 'the Keep'}?
+                </p>
+
+                <div className="space-y-4">
+                  <motion.button
+                    onClick={() => { setLearningPath('guided'); setStep('story'); }}
+                    className="w-full text-left fantasy-panel p-6 border-2 border-stone-600 hover:border-arcane-400 transition-colors group"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className="flex-shrink-0 w-12 h-12 rounded-full bg-gradient-to-br from-arcane-400 to-arcane-600 flex items-center justify-center">
+                        <Scroll size={24} className="text-white" />
+                      </div>
+                      <div>
+                        <h3 className="font-medieval text-xl text-arcane-400 group-hover:text-arcane-300 mb-1">
+                          "I'm new to the Repo"
+                        </h3>
+                        <p className="text-parchment-400 text-sm">
+                          Start from the beginning with a guided journey. The Lorekeeper will teach you the ways of the codebase, one quest at a time.
+                        </p>
+                      </div>
+                    </div>
+                  </motion.button>
+
+                  <motion.button
+                    onClick={handleStartExplorer}
+                    className="w-full text-left fantasy-panel p-6 border-2 border-stone-600 hover:border-royal-400 transition-colors group"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className="flex-shrink-0 w-12 h-12 rounded-full bg-gradient-to-br from-royal-400 to-royal-600 flex items-center justify-center">
+                        <Compass size={24} className="text-white" />
+                      </div>
+                      <div>
+                        <h3 className="font-medieval text-xl text-royal-400 group-hover:text-royal-300 mb-1">
+                          "I need to learn something specific"
+                        </h3>
+                        <p className="text-parchment-400 text-sm">
+                          Unlock all agents immediately and pick any quest you want. No XP is awarded — explore at your own pace.
+                        </p>
+                      </div>
+                    </div>
+                  </motion.button>
+                </div>
+              </div>
+
+              <motion.button
+                onClick={() => setStep('name')}
+                className="fantasy-button"
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                Back
+              </motion.button>
             </motion.div>
           )}
 
@@ -195,7 +287,7 @@ export default function IntroScreen() {
 
               <div className="flex justify-center gap-4">
                 <motion.button
-                  onClick={() => setStep('name')}
+                  onClick={() => setStep('pathChoice')}
                   className="fantasy-button"
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.98 }}

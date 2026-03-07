@@ -13,6 +13,7 @@ const resetStore = () => {
       createdAt: '',
       totalXP: 0,
       level: 1,
+      learningPath: 'guided',
     },
     party: {
       unlockedAgents: [],
