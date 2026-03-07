@@ -120,6 +120,20 @@ export function useCLI(): UseCLIReturn {
           setModesAvailable(payload.modesAvailable);
         }
         
+        // After connection, restore quest context from persisted game state
+        // so the server knows which objectives are already complete
+        const gameState = useGameStore.getState();
+        if (gameState.quests.current && sharedWs?.readyState === WebSocket.OPEN) {
+          sharedWs.send(JSON.stringify({
+            type: 'restore-quest-context',
+            payload: {
+              questId: gameState.quests.current,
+              objectiveProgress: gameState.quests.progress[gameState.quests.current]?.objectiveProgress ?? {},
+            },
+            timestamp: new Date().toISOString(),
+          }));
+        }
+        
         break;
       }
 

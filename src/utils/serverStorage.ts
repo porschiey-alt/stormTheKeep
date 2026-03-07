@@ -101,6 +101,7 @@ export const createServerStorage = (): StateStorage => {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(data),
+          keepalive: true,
         });
         
         if (!response.ok) {

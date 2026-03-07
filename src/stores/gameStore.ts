@@ -526,3 +526,32 @@ export const useGameStore = create<GameStore>()(
     }
   )
 );
+
+// Flush pending saves on page unload via sendBeacon (reliable during unload)
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', () => {
+    const state = useGameStore.getState();
+    const partialState = {
+      player: state.player,
+      party: state.party,
+      quests: state.quests,
+      feedback: state.feedback,
+      ftue: state.ftue,
+      hasCheckedCopilotLogin: state.hasCheckedCopilotLogin,
+      ui: {
+        soundEnabled: state.ui.soundEnabled,
+        animationsEnabled: state.ui.animationsEnabled,
+        sidebarCollapsed: state.ui.sidebarCollapsed,
+        questDetailPinned: state.ui.questDetailPinned,
+        agentNotifications: state.ui.agentNotifications,
+      },
+    };
+
+    navigator.sendBeacon(
+      '/api/progress',
+      new Blob([JSON.stringify({ state: partialState })], {
+        type: 'application/json',
+      })
+    );
+  });
+}
