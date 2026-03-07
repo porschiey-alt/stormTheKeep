@@ -11,7 +11,7 @@ import { telemetry } from '@/services/telemetry';
 export default function IntroScreen() {
   const [step, setStep] = useState<'welcome' | 'name' | 'pathChoice' | 'story'>('welcome');
   const [name, setName] = useState('');
-  const { setPlayerName, unlockAgent, setLearningPath, completeFTUE } = useGameStore();
+  const { setPlayerName, unlockAgent, setLearningPath, completeFTUE, markLorekeeperSeen, markFirstQuestClicked, markFirstQuestStarted, markSecondAgentUnlocked } = useGameStore();
   const { config } = useConfigStore();
   const navigate = useNavigate();
 
@@ -33,6 +33,11 @@ export default function IntroScreen() {
       setPlayerName(name.trim());
       setLearningPath('explorer');
       AGENT_UNLOCK_ORDER.forEach(agentId => unlockAgent(agentId));
+      // Mark all FTUE flags complete to suppress glow effects and modals
+      markLorekeeperSeen();
+      markFirstQuestClicked();
+      markFirstQuestStarted();
+      markSecondAgentUnlocked();
       completeFTUE();
       telemetry.trackEvent({
         name: 'LearningPathSelected',

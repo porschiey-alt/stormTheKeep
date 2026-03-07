@@ -130,6 +130,29 @@ describe('gameStore', () => {
         expect(useGameStore.getState().player.level).toBe(4);
       });
     });
+    describe('setLearningPath', () => {
+      it('should set learning path to explorer', () => {
+        const store = useGameStore.getState();
+        store.setLearningPath('explorer');
+        
+        const { player } = useGameStore.getState();
+        expect(player.learningPath).toBe('explorer');
+      });
+
+      it('should set learning path to guided', () => {
+        const store = useGameStore.getState();
+        store.setLearningPath('explorer');
+        store.setLearningPath('guided');
+        
+        const { player } = useGameStore.getState();
+        expect(player.learningPath).toBe('guided');
+      });
+
+      it('should default to guided', () => {
+        const { player } = useGameStore.getState();
+        expect(player.learningPath).toBe('guided');
+      });
+    });
   });
 
   describe('party actions', () => {
@@ -438,6 +461,7 @@ describe('gameStore', () => {
       // Make some changes
       store.setPlayerName('TestPlayer');
       store.addXP(500);
+      store.setLearningPath('explorer');
       store.unlockAgent('lorekeeper');
       store.unlockAgent('blacksmith');
       store.startQuest('quest-1');
@@ -451,6 +475,7 @@ describe('gameStore', () => {
       expect(state.player.name).toBe('');
       expect(state.player.totalXP).toBe(0);
       expect(state.player.level).toBe(1);
+      expect(state.player.learningPath).toBe('guided');
       expect(state.party.unlockedAgents).toEqual([]);
       expect(state.party.activeAgent).toBeNull();
       expect(state.quests.completed).toEqual([]);
