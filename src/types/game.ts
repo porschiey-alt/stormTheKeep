@@ -1,11 +1,15 @@
 import type { AgentId } from './agent';
 
+// Learning path determines progression mode
+export type LearningPath = 'guided' | 'explorer';
+
 // Player state
 export interface Player {
   name: string;
   createdAt: string;
   totalXP: number;
   level: number;
+  learningPath: LearningPath;
 }
 
 // Party state
@@ -69,6 +73,7 @@ export const INITIAL_PLAYER: Player = {
   createdAt: '',
   totalXP: 0,
   level: 1,
+  learningPath: 'guided',
 };
 
 export const INITIAL_PARTY: PartyState = {

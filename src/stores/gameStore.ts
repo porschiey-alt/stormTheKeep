@@ -7,7 +7,8 @@ import type {
   PartyState, 
   UIState, 
   DialogContent,
-  FTUEState 
+  FTUEState,
+  LearningPath 
 } from '@/types/game';
 import type { AgentId } from '@/types/agent';
 import type { QuestState } from '@/types/quest';
@@ -30,6 +31,7 @@ interface GameStore {
   // Player actions
   setPlayerName: (name: string) => void;
   addXP: (amount: number) => void;
+  setLearningPath: (path: LearningPath) => void;
   
   // Party actions
   unlockAgent: (agentId: AgentId) => void;
@@ -90,6 +92,7 @@ const initialPlayerState: Player = {
   createdAt: '',
   totalXP: 0,
   level: 1,
+  learningPath: 'guided',
 };
 
 const initialPartyState: PartyState = {
@@ -166,6 +169,10 @@ export const useGameStore = create<GameStore>()(
           },
         };
       }),
+      
+      setLearningPath: (path) => set((state) => ({
+        player: { ...state.player, learningPath: path },
+      })),
       
       // Party actions
       unlockAgent: (agentId) => set((state) => {
@@ -510,6 +517,11 @@ export const useGameStore = create<GameStore>()(
         return {
           ...currentState,
           ...persisted,
+          player: {
+            ...currentState.player,
+            ...(persisted.player ?? {}),
+            learningPath: persisted.player?.learningPath ?? 'guided',
+          },
           ftue: {
             ...currentState.ftue,
             ...(persisted.ftue ?? {}),

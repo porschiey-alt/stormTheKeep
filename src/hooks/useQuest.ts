@@ -145,8 +145,13 @@ export function useQuest() {
     }
 
     completeQuestAction(questId);
-    addXP(quest.xpReward);
-    addAgentXP(quest.agent, quest.xpReward);
+
+    // Explorer mode: track completion but don't award XP
+    const learningPath = useGameStore.getState().player.learningPath;
+    if (learningPath !== 'explorer') {
+      addXP(quest.xpReward);
+      addAgentXP(quest.agent, quest.xpReward);
+    }
 
     // Check for agent unlock - pass the questId since state may not have updated yet
     checkAgentUnlock(quest.agent, questId);
