@@ -3,6 +3,7 @@ import { useParams, Navigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Star } from 'lucide-react';
 import { useConfigStore } from '@/stores/configStore';
+import { useGameStore } from '@/stores/gameStore';
 import { useParty } from '@/hooks/useParty';
 import { useQuest } from '@/hooks/useQuest';
 import { useTheme } from '@/hooks/useTheme';
@@ -20,6 +21,9 @@ export default function AgentScreen() {
   const { allAgents, getAgentLevel } = useParty();
   const { getAgentProgress } = useQuest();
   const { currentTheme } = useTheme();
+  const { ui } = useGameStore();
+
+  const shouldShiftContent = ui.questDetailPinned && ui.questPanelOpen;
 
   const typedAgentId = agentId as AgentId;
   const agent = allAgents.find(a => a.id === typedAgentId);
@@ -61,7 +65,7 @@ export default function AgentScreen() {
       <QuestSidebar quests={agentQuests} />
 
       {/* Main Content */}
-      <div className="flex-1 space-y-6 overflow-y-auto">
+      <div className={`flex-1 space-y-6 overflow-y-auto transition-[margin] duration-300 ease-in-out ${shouldShiftContent ? 'ml-[340px]' : ''}`}>
         {/* Agent Header with Banner */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}

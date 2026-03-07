@@ -13,7 +13,7 @@ interface QuestSidebarProps {
 
 export default function QuestSidebar({ quests }: QuestSidebarProps) {
   const { questState, isQuestAvailable, isQuestCompleted } = useQuest();
-  const { ftue, markFirstQuestClicked, ui, toggleQuestDetailPin } = useGameStore();
+  const { ftue, markFirstQuestClicked, ui, toggleQuestDetailPin, setQuestPanelOpen } = useGameStore();
 
   const isPinned = ui.questDetailPinned;
 
@@ -44,6 +44,11 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
     });
   }, [currentQuestId, quests, isQuestCompleted]);
 
+  // Sync panel open state to store so parent layout can react
+  useEffect(() => {
+    setQuestPanelOpen(selectedQuest !== null);
+  }, [selectedQuest, setQuestPanelOpen]);
+
   // Check if any quest for this agent has been started (has progress)
   const hasStartedAnyQuest = quests.some(q => !!questState.progress[q.id]);
 
@@ -62,9 +67,6 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
 
   const handleClose = () => {
     setSelectedQuest(null);
-    if (isPinned) {
-      toggleQuestDetailPin();
-    }
   };
 
   const handlePin = () => {
@@ -244,26 +246,21 @@ export default function QuestSidebar({ quests }: QuestSidebarProps) {
         </div>
       </aside>
 
-      {/* Pinned Detail Panel - inline layout alongside quest sidebar */}
-      {isPinned && selectedQuest && (
-        <div className="w-[500px] fantasy-panel border-r-2 border-arcane-700/50 overflow-y-auto flex-shrink-0 flex flex-col">
-          {renderPanelContent()}
-        </div>
-      )}
-
-      {/* Floating Detail Panel - overlay (when not pinned) */}
+      {/* Quest Detail Panel - always overlays from left, never squishes layout */}
       <AnimatePresence>
-        {!isPinned && selectedQuest && (
+        {selectedQuest && (
           <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSelectedQuest(null)}
-              className="fixed inset-0 bg-black/60 z-40"
-            />
-            
+            {/* Backdrop - only when unpinned so clicking outside dismisses */}
+            {!isPinned && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setSelectedQuest(null)}
+                className="fixed inset-0 bg-black/60 z-40"
+              />
+            )}
+
             {/* Panel */}
             <motion.div
               initial={{ x: -400, opacity: 0 }}
