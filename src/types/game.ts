@@ -89,7 +89,7 @@ export const INITIAL_UI: UIState = {
   sidebarCollapsed: false,
   soundEnabled: true,
   animationsEnabled: true,
-  questDetailPinned: false,
+  questDetailPinned: true,
   agentNotifications: {
     lorekeeper: false,
     blacksmith: false,
